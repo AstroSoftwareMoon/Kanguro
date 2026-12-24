@@ -1,0 +1,216 @@
+//! Firewall rules, rendered from state and applied in one transaction.
+//!
+//! Everything lives in our own nftables table (`inet kanguro`), so rules from
+//! UFW, Docker or the administrator are never edited or flushed. An `accept` in
+//! our table cannot override a `drop` elsewhere, and both UFW and Docker set the
+//! iptables FORWARD policy to DROP, so a single jump to a chain of ours
+//! (`KANGURO-FORWARD`) is added there. Filtering still happens in nftables.
+
+use crate::model::{Endpoint, Network, Proto};
+use kanguro_image::error::Ctx;
+use kanguro_image::{Error, Result};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::net::IpAddr;
+use std::process::{Command, Stdio};
+
+pub const TABLE: &str = "kanguro";
+pub const IPT_CHAIN: &str = "KANGURO-FORWARD";
+
+pub fn render(nets: &[(Network, Vec<Endpoint>)]) -> String {
+    let mut maps: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let (mut fwd, mut post) = (String::new(), String::new());
+    for (n, eps) in nets.iter().filter(|(n, _)| n.is_bridge()) {
+        let br = n.bridge_name();
+        let icc = if n.icc() { "accept" } else { "drop" };
+        let _ = writeln!(fwd, "    iifname \"{br}\" oifname \"{br}\" ct status dnat accept");
+        let _ = writeln!(fwd, "    iifname \"{br}\" oifname \"{br}\" {icc}");
+        if n.internal {
+            let _ = writeln!(fwd, "    iifname \"{br}\" drop\n    oifname \"{br}\" drop");
+            continue;
+        }
+        // Only replies and published ports may enter: networks stay isolated from
+        // each other and unpublished ports are unreachable from the LAN.
+        let _ = writeln!(fwd, "    oifname \"{br}\" ct state established,related accept");
+        let _ = writeln!(fwd, "    oifname \"{br}\" ct status dnat accept\n    oifname \"{br}\" drop");
+        for (fam, net) in [("ip", n.v4()), ("ip6", n.v6())] {
+            let Some((net, _)) = net else { continue };
+            // A container reaching a published port of its own network.
+            let _ = writeln!(post, "    oifname \"{br}\" {fam} saddr {net} ct status dnat masquerade");
+            match n.egress_ipv4() {
+                Some(ip) if fam == "ip" => {
+                    let _ = writeln!(post, "    oifname != \"{br}\" ip saddr {net} snat ip to {ip}");
+                }
+                _ if n.masquerade() => {
+                    let _ = writeln!(post, "    oifname != \"{br}\" {fam} saddr {net} masquerade");
+                }
+                _ => {}
+            }
+        }
+        for e in eps {
+            for p in &e.ports {
+                if p.host_ip.is_some_and(|i| i.is_loopback()) {
+                    continue; // served by the userland forwarder only
+                }
+                let pr = p.proto.as_str();
+                if let Some(c4) = e.ipv4 {
+                    match p.host_ip {
+                        Some(IpAddr::V4(h)) if !h.is_unspecified() => {
+                            maps.entry("dnat4").or_default().push(format!("{h} . {pr} . {} : {c4} . {}", p.host_port, p.container_port))
+                        }
+                        None | Some(IpAddr::V4(_)) => maps.entry("dnat4_any").or_default().push(format!("{pr} . {} : {c4} . {}", p.host_port, p.container_port)),
+                        _ => {}
+                    }
+                }
+                if let Some(c6) = e.ipv6 {
+                    match p.host_ip {
+                        Some(IpAddr::V6(h)) if !h.is_unspecified() => {
+                            maps.entry("dnat6").or_default().push(format!("{h} . {pr} . {} : {c6} . {}", p.host_port, p.container_port))
+                        }
+                        None | Some(IpAddr::V6(_)) => maps.entry("dnat6_any").or_default().push(format!("{pr} . {} : {c6} . {}", p.host_port, p.container_port)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    let mut s = format!("table inet {TABLE} {{}}\ndelete table inet {TABLE}\n");
+    if nets.iter().all(|(n, _)| !n.is_bridge()) {
+        return s;
+    }
+    let _ = writeln!(s, "table inet {TABLE} {{");
+    for (name, a) in [("dnat4", "ipv4_addr . "), ("dnat4_any", ""), ("dnat6", "ipv6_addr . "), ("dnat6_any", "")] {
+        let out = if name.starts_with("dnat4") { "ipv4_addr" } else { "ipv6_addr" };
+        let _ = write!(s, "  map {name} {{\n    type {a}inet_proto . inet_service : {out} . inet_service\n");
+        if let Some(els) = maps.get_mut(name) {
+            els.sort();
+            els.dedup_by_key(|e| e.split(" : ").next().map(str::to_string));
+            let _ = writeln!(s, "    elements = {{ {} }}", els.join(", "));
+        }
+        s.push_str("  }\n");
+    }
+    let dnat = "    fib daddr type local dnat ip to ip daddr . meta l4proto . th dport map @dnat4\n    fib daddr type local dnat ip to meta l4proto . th dport map @dnat4_any\n    fib daddr type local dnat ip6 to ip6 daddr . meta l4proto . th dport map @dnat6\n    fib daddr type local dnat ip6 to meta l4proto . th dport map @dnat6_any\n";
+    let _ = write!(s, "  chain prerouting {{\n    type nat hook prerouting priority dstnat; policy accept;\n{dnat}  }}\n");
+    // Loopback stays with the forwarder, which needs no route_localnet.
+    let _ = write!(s, "  chain output {{\n    type nat hook output priority dstnat; policy accept;\n    ip daddr 127.0.0.0/8 return\n    ip6 daddr ::1 return\n{dnat}  }}\n");
+    let _ = write!(s, "  chain postrouting {{\n    type nat hook postrouting priority srcnat; policy accept;\n{post}  }}\n");
+    let _ = write!(s, "  chain forward {{\n    type filter hook forward priority filter; policy accept;\n{fwd}  }}\n}}\n");
+    s
+}
+
+fn feed(cmd: &str, args: &[&str], input: &str) -> Result<()> {
+    let mut c = Command::new(cmd).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Error::Other(format!("`{cmd}` is not installed; container networking needs it (install the package that provides it)"))
+        } else {
+            e.into()
+        }
+    })?;
+    if let Some(mut i) = c.stdin.take() {
+        i.write_all(input.as_bytes()).ctx(cmd)?;
+    }
+    let o = c.wait_with_output()?;
+    if o.status.success() { Ok(()) } else { Err(Error::Other(format!("{cmd}: {}", String::from_utf8_lossy(&o.stderr).trim()))) }
+}
+pub fn nft(script: &str) -> Result<()> {
+    feed("nft", &["-f", "-"], script)
+}
+
+fn ipt(cmd: &str, args: &[&str]) -> bool {
+    Command::new(cmd).arg("-w").arg("5").args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+/// Keep our jump in the iptables FORWARD chain. Best effort: systems without
+/// iptables have no FORWARD policy to get past.
+fn sync_iptables(bridges: &[String]) {
+    for cmd in ["iptables", "ip6tables"] {
+        if bridges.is_empty() {
+            remove_iptables(cmd);
+            continue;
+        }
+        let mut s = format!("*filter\n:{IPT_CHAIN} - [0:0]\n");
+        for b in bridges {
+            let _ = writeln!(s, "-A {IPT_CHAIN} -i {b} -j ACCEPT\n-A {IPT_CHAIN} -o {b} -j ACCEPT");
+        }
+        s.push_str("COMMIT\n");
+        if let Err(e) = feed(&format!("{cmd}-restore"), &["--noflush", "-w", "5"], &s) {
+            tracing::debug!("{cmd}: {e}");
+            continue;
+        }
+        if !ipt(cmd, &["-C", "FORWARD", "-j", IPT_CHAIN]) {
+            ipt(cmd, &["-I", "FORWARD", "-j", IPT_CHAIN]);
+        }
+    }
+}
+fn remove_iptables(cmd: &str) {
+    while ipt(cmd, &["-D", "FORWARD", "-j", IPT_CHAIN]) {}
+    if ipt(cmd, &["-F", IPT_CHAIN]) {
+        ipt(cmd, &["-X", IPT_CHAIN]);
+    }
+}
+
+pub fn apply(nets: &[(Network, Vec<Endpoint>)]) -> Result<()> {
+    nft(&render(nets)).ctx("applying firewall rules")?;
+    let br: Vec<String> = nets.iter().filter(|(n, _)| n.is_bridge()).map(|(n, _)| n.bridge_name()).collect();
+    sync_iptables(&br);
+    Ok(())
+}
+/// True when another program (for example `systemctl restart nftables`, which
+/// flushes everything) has removed our table or our jump.
+pub fn is_missing() -> bool {
+    let table = Command::new("nft").args(["list", "chain", "inet", TABLE, "forward"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let gone = table.is_ok_and(|s| !s.success());
+    gone || (ipt("iptables", &["-S", "FORWARD"]) && !ipt("iptables", &["-C", "FORWARD", "-j", IPT_CHAIN]))
+}
+/// Remove every rule we ever added, and nothing else.
+pub fn cleanup() {
+    let _ = nft(&format!("table inet {TABLE} {{}}\ndelete table inet {TABLE}\n"));
+    remove_iptables("iptables");
+    remove_iptables("ip6tables");
+}
+
+/// Forget stale UDP flows so a client that kept sending while the container was
+/// down is redirected again.
+pub fn forget_udp(ep: &Endpoint) {
+    for p in ep.ports.iter().filter(|p| p.proto == Proto::Udp) {
+        let _ = Command::new("conntrack")
+            .args(["-D", "-p", "udp", "--orig-port-dst", &p.host_port.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::*;
+    fn net(internal: bool, opts: &[(&str, &str)]) -> Network {
+        Network {
+            id: "a".repeat(64),
+            name: "n".into(),
+            created: String::new(),
+            driver: "bridge".into(),
+            enable_ipv6: false,
+            internal,
+            attachable: false,
+            ipam: Ipam { config: vec![IpamConfig { subnet: "172.18.0.0/16".into(), ..Default::default() }], ..Default::default() },
+            options: opts.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            labels: Default::default(),
+        }
+    }
+    #[test]
+    fn rules_cover_ports_isolation_and_egress() {
+        let ports = [PortMapping::parse("0.0.0.0:25565:25565", None), PortMapping::parse("203.0.113.5:19132:19132/udp", None), PortMapping::parse("127.0.0.1:80:80", None)];
+        let ep = Endpoint { ipv4: Some("172.18.0.2".parse().unwrap()), ports: ports.into_iter().flat_map(|p| p.unwrap()).collect(), ..Default::default() };
+        let r = render(&[(net(false, &[("com.docker.network.host_ipv4", "203.0.113.5")]), vec![ep])]);
+        assert!(r.contains("tcp . 25565 : 172.18.0.2 . 25565"));
+        assert!(r.contains("203.0.113.5 . udp . 19132 : 172.18.0.2 . 19132"));
+        assert!(!r.contains(". 80 : "), "loopback ports must not be reachable from outside");
+        assert!(r.contains("snat ip to 203.0.113.5"));
+        let r = render(&[(net(true, &[("com.docker.network.bridge.enable_icc", "false")]), vec![])]);
+        assert!(!r.contains("masquerade") && r.contains("oifname \"kg-aaaaaaaaaaaa\" drop"));
+        assert!(!render(&[]).contains("chain"));
+    }
+}

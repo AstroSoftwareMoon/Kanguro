@@ -1,0 +1,23 @@
+[package]
+name = "kanguro-tui"
+description = "Terminal dashboard for Kanguro"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kanguro-image.workspace = true
+kanguro-net.workspace = true
+kanguro-runtime.workspace = true
+anyhow.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

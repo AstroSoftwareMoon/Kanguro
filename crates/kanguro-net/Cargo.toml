@@ -1,0 +1,28 @@
+[package]
+name = "kanguro-net"
+description = "Bridges, addresses, firewall rules, port forwarding and DNS for Kanguro"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kanguro-image.workspace = true
+anyhow.workspace = true
+libc.workspace = true
+nix.workspace = true
+netlink-packet-core.workspace = true
+netlink-packet-route.workspace = true
+netlink-sys.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

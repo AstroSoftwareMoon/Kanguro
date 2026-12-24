@@ -1,0 +1,36 @@
+[package]
+name = "kanguro-migrate"
+description = "Move a server from Docker to Kanguro and back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kanguro-image.workspace = true
+kanguro-net.workspace = true
+kanguro-runtime.workspace = true
+kanguro-compose.workspace = true
+anyhow.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+libc.workspace = true
+nix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+hex.workspace = true
+tar.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

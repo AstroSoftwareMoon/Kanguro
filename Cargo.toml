@@ -1,0 +1,78 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+repository = "https://github.com/AstroSoftwareMoon/Kanguro"
+description = "Kanguro: a fast, light container engine. Your apps, in a pouch."
+
+[workspace.dependencies]
+kanguro-daemon = { path = "crates/kanguro-daemon", version = "0.1.0" }
+kanguro-runtime = { path = "crates/kanguro-runtime", version = "0.1.0" }
+kanguro-image = { path = "crates/kanguro-image", version = "0.1.0" }
+kanguro-build = { path = "crates/kanguro-build", version = "0.1.0" }
+kanguro-net = { path = "crates/kanguro-net", version = "0.1.0" }
+kanguro-compose = { path = "crates/kanguro-compose", version = "0.1.0" }
+kanguro-migrate = { path = "crates/kanguro-migrate", version = "0.1.0" }
+kanguro-api = { path = "crates/kanguro-api", version = "0.1.0" }
+kanguro-tui = { path = "crates/kanguro-tui", version = "0.1.0" }
+kanguro-platform = { path = "crates/kanguro-platform", version = "0.1.0" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time", "sync", "process", "signal", "macros", "fs"] }
+tokio-util = { version = "0.7", features = ["io"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+libc = "0.2"
+nix = { version = "0.31", features = ["fs", "mount", "sched", "signal", "process", "user", "socket", "net", "uio", "term", "ioctl", "poll", "hostname", "resource", "dir"] }
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.9"
+base64 = "0.22"
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", features = ["zlib-rs"], default-features = false }
+zstd = { version = "0.13", default-features = false }
+xattr = { version = "1", default-features = false }
+libcontainer = { version = "0.9", default-features = false, features = ["v1", "v2", "libseccomp"] }
+netlink-packet-core = "0.9"
+netlink-packet-route = "0.34"
+netlink-sys = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream", "json", "charset"] }
+hyper = { version = "1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", features = ["tokio", "service"] }
+http-body-util = "0.1"
+clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+clap_complete = "4"
+ratatui = "0.30"
+crossterm = "0.29"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

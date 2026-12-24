@@ -1,0 +1,29 @@
+[package]
+name = "kanguro-daemon"
+description = "Service that exposes the Kanguro API and restores containers at boot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kanguro-image.workspace = true
+kanguro-net.workspace = true
+kanguro-runtime.workspace = true
+kanguro-api.workspace = true
+anyhow.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+libc.workspace = true
+nix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
