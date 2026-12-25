@@ -64,12 +64,18 @@ impl Reference {
     pub fn name(&self) -> String {
         format!("{}/{}", self.registry, self.repository)
     }
-    /// Shortest name a user would type: `alpine`, `user/app`, `ghcr.io/a/b`.
+    /// Shortest name a user would type: `alpine`, `user/app`, `ghcr.io/a/b`. Reading it
+    /// back always gives the same image.
     pub fn familiar_name(&self) -> String {
-        if self.registry == "docker.io" {
-            self.repository.strip_prefix("library/").unwrap_or(&self.repository).to_string()
-        } else {
-            self.name()
+        if self.registry != "docker.io" {
+            return self.name();
+        }
+        match (self.repository.strip_prefix("library/"), self.repository.split_once('/')) {
+            (Some(one), _) if !one.contains('/') => one.to_string(),
+            // `library/library/x` must not become `library/x`, nor `localhost/x` a registry.
+            (Some(_), _) => self.name(),
+            (_, Some((first, _))) if first == "localhost" || first.contains(['.', ':']) => self.name(),
+            _ => self.repository.clone(),
         }
     }
     /// Familiar name plus tag or digest.
@@ -125,6 +131,23 @@ mod tests {
         let d = format!("nginx@sha256:{}", "a".repeat(64));
         assert_eq!(n(&d), format!("docker.io/library/{d}"));
         assert_eq!(Reference::parse("nginx").unwrap().familiar(), "nginx:latest");
+    }
+    #[test]
+    fn short_names_mean_the_same_image() {
+        for s in [
+            "library/library/x",
+            "library/a/b",
+            "docker.io/localhost/x",
+            "docker.io/a.b/c",
+            "docker.io/library/a.b",
+            "u/app:1",
+            "ghcr.io/a/b",
+            "library/x",
+        ] {
+            let r = Reference::parse(s).unwrap();
+            let again = Reference::parse(&r.familiar()).unwrap();
+            assert_eq!((again.name(), again.target()), (r.name(), r.target()), "{s} was shortened to {}", r.familiar());
+        }
     }
     #[test]
     fn rejects_garbage() {

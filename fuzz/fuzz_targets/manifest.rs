@@ -13,8 +13,9 @@ libfuzzer_sys::fuzz_target!(|b: &[u8]| {
     }
     if let Ok(s) = std::str::from_utf8(b) {
         if let Ok(r) = Reference::parse(s) {
-            // A name survives being printed and read again.
-            assert_eq!(Reference::parse(&r.familiar()).unwrap().familiar(), r.familiar());
+            // The short name, read again, is the same image.
+            let again = Reference::parse(&r.familiar()).unwrap();
+            assert_eq!((again.name(), again.target()), (r.name(), r.target()));
         }
         if let Ok(d) = Digest::parse(s) {
             // Digests become file names.
