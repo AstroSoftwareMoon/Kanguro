@@ -5,7 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com) and versions f
 
 ## [Unreleased]
 
-First public version.
+## [0.1.0] - 2026-12-25
+
+First public version. Not audited: see `SECURITY.md`. What was and was not tested is in
+`docs/COMPATIBILITY.md`.
 
 ### Added
 - Containers, images, networks, volumes and builds with Docker's commands and options, with or

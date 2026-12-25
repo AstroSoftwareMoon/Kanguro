@@ -234,8 +234,18 @@ fn run(id: &str) -> Result<()> {
         });
         let s = shim.clone();
         spawn_local(async move {
+            // A process whose `exec` failed reaches us a moment after the failure does.
+            // Everything here runs in one thread, and a process of ours is tracked
+            // before anything else can run, so none of them can be taken for a stray.
+            let mut child = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::child()).ok();
             loop {
-                tokio::time::sleep(Duration::from_secs(20)).await;
+                let died = async {
+                    match &mut child {
+                        Some(c) => drop(c.recv().await),
+                        None => std::future::pending().await,
+                    }
+                };
+                let _ = tokio::time::timeout(Duration::from_secs(20), died).await;
                 s.reap_strays();
             }
         });
@@ -1581,7 +1591,13 @@ impl Io {
         let mut b = [0u8; 4096];
         let mut cm = nix::cmsg_space!([RawFd; 1]);
         let mut iov = [IoSliceMut::new(&mut b)];
-        let m = recvmsg::<()>(s.as_raw_fd(), &mut iov, Some(&mut cm), MsgFlags::MSG_CMSG_CLOEXEC)?;
+        // With a timeout set, the kernel does not resume the call after a signal.
+        let m = loop {
+            match recvmsg::<()>(s.as_raw_fd(), &mut iov, Some(&mut cm), MsgFlags::MSG_CMSG_CLOEXEC) {
+                Err(nix::errno::Errno::EINTR) => {}
+                r => break r?,
+            }
+        };
         for c in m.cmsgs()? {
             if let ControlMessageOwned::ScmRights(v) = c
                 && let Some(fd) = v.first()

@@ -58,6 +58,7 @@ eq "missing interpreter is explained" "exec /p: no such file or directory" "$($K
 eq "wrong processor is explained" "exec /p: exec format error" "$($K run --rm --init -v "$D/arch:/p" $ALPINE /p 2>&1)"
 eq "exec leaves the command's own options alone" "-p x --root y -d --pid-file z -f" "$($K exec box echo -p x --root y -d --pid-file z -f)"
 eq "tty" "/dev/pts/0 24 80" "$(script -qec "stty rows 24 cols 80; $K run --rm -it $ALPINE sh -c 'tty; stty size'" /dev/null | tr -d '\r\000' | sed 's/\^@//g' | xargs)"
+for i in $(seq 15); do $K exec box nope >/dev/null 2>&1; done; sleep 0.3; eq "failed execs leave no zombies" "0" "$($K exec box ps -o stat | grep -c Z)"
 eq "init is pid 1 and reaps" "0" "$($K exec box sh -c '(sleep 0.05 &) ; sleep 0.3; ps -o stat | grep -c Z')"
 $K exec -d box sh -c 'echo later > /tmp/f'; sleep 0.3; eq "detached exec" "later" "$($K exec box cat /tmp/f)"
 has "top" "sleep 1000" "$($K top box)"

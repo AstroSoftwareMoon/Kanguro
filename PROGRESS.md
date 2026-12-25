@@ -23,7 +23,7 @@ State of the project, kept up to date while working. What is done is in the code
 | Suite | Checks | Last result |
 |---|--:|---|
 | `cargo test --workspace` | unit | pass |
-| `tests/e2e/01_containers.sh` | 77 | pass |
+| `tests/e2e/01_containers.sh` | 78 | pass |
 | `tests/e2e/02_network.sh` | 39 | pass |
 | `tests/e2e/03_build.sh` | 33 | pass |
 | `tests/e2e/04_compose.sh` | 40 | pass |
