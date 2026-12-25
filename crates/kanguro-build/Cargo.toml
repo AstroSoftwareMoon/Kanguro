@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 kanguro-image.workspace = true
 kanguro-runtime.workspace = true
+kanguro-net.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 libc.workspace = true

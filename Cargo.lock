@@ -1268,6 +1268,7 @@ dependencies = [
  "chrono",
  "hex",
  "kanguro-image",
+ "kanguro-net",
  "kanguro-runtime",
  "libc",
  "nix 0.31.4",

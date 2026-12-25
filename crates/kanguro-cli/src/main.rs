@@ -3,6 +3,7 @@
 #[macro_use]
 mod i18n;
 mod attach;
+mod build;
 mod containers;
 mod images;
 mod netvol;
@@ -58,6 +59,20 @@ enum Cmd {
     Images(images::Cmd),
     #[command(flatten)]
     NetVol(netvol::Cmd),
+    /// Build an image from a Dockerfile
+    Build(build::BuildArgs),
+    /// Run the service that provides the API and starts containers at boot
+    Daemon {
+        /// Listen on this Unix socket (repeatable)
+        #[arg(long)]
+        socket: Vec<std::path::PathBuf>,
+        /// Let this group use the API. That is the same as giving it root
+        #[arg(long)]
+        group: Option<String>,
+        /// Do not start containers with a restart policy
+        #[arg(long)]
+        no_boot: bool,
+    },
     /// Generate shell completions
     Completion {
         /// bash, zsh, fish, powershell or elvish
@@ -120,12 +135,14 @@ fn main() {
         Some("__rootless") => std::process::exit(kanguro_runtime::rootless::main()),
         _ => {}
     }
-    // SAFETY: restores the default so `kanguro ps | head` ends quietly; no other
-    // thread exists yet.
-    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    // Commands end quietly in `kanguro ps | head`. The daemon must not: a client
+    // that hangs up would kill it.
+    let on_pipe = if argv.get(1).is_some_and(|a| a == "daemon") { libc::SIG_IGN } else { libc::SIG_DFL };
+    // SAFETY: changes one signal disposition before any other thread exists.
+    unsafe { libc::signal(libc::SIGPIPE, on_pipe) };
     let cli = Cli::parse();
     term::JSON.store(cli.json, Ordering::Relaxed);
-    let filter = std::env::var("KANGURO_LOG").unwrap_or_else(|_| "warn,libcontainer=off,libcgroups=off".into());
+    let filter = std::env::var("KANGURO_LOG").unwrap_or_else(|_| if matches!(cli.cmd, Cmd::Daemon { .. }) { "info,libcontainer=off,libcgroups=off".into() } else { "warn,libcontainer=off,libcgroups=off".into() });
     let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).without_time().with_target(false).try_init();
     let needs_engine = !matches!(cli.cmd, Cmd::Completion { .. });
     if needs_engine && let Err(e) = kanguro_runtime::rootless::enter() {
@@ -168,6 +185,8 @@ fn dispatch(c: Cmd) -> Result<i32> {
         Cmd::Containers(c) => containers::run(c),
         Cmd::Images(c) => images::run(c),
         Cmd::NetVol(c) => netvol::run(c),
+        Cmd::Build(a) => build::run(a),
+        Cmd::Daemon { socket, group, no_boot } => kanguro_daemon::run(kanguro_daemon::Options { sockets: socket, group, no_boot }).map(|()| 0),
         Cmd::Completion { shell } => {
             clap_complete::generate(shell, &mut Cli::command(), "kanguro", &mut std::io::stdout());
             Ok(0)

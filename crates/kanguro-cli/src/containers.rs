@@ -312,33 +312,7 @@ pub fn each(names: &[String], mut f: impl FnMut(&str) -> Result<()>) -> Result<i
     Ok(code)
 }
 
-pub fn matches(e: &Engine, c: &Container, s: &State, filters: &[(String, String)]) -> bool {
-    let mut by: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (k, v) in filters {
-        by.entry(k).or_default().push(v);
-    }
-    by.iter().all(|(k, vs)| {
-        let any = |f: &dyn Fn(&str) -> bool| vs.iter().any(|v| f(v));
-        match *k {
-            "id" => any(&|v| c.id.starts_with(v)),
-            "name" => any(&|v| c.name.contains(v.trim_start_matches(['/', '^']).trim_end_matches('$')) && (!v.starts_with('^') || !v.ends_with('$') || c.name == v.trim_matches(['^', '$', '/']))),
-            "status" => any(&|v| s.status.as_str() == v),
-            "health" => any(&|v| s.health.as_ref().map_or("none", |h| &h.status) == v),
-            "exited" => any(&|v| s.status == Status::Exited && s.exit_code.to_string() == v),
-            // Every label must match, unlike the other filters.
-            "label" => vs.iter().all(|v| match v.split_once('=') {
-                Some((k, x)) => c.config.labels.get(k).is_some_and(|l| l == x),
-                None => c.config.labels.contains_key(*v),
-            }),
-            "ancestor" => any(&|v| c.config.image == v || c.image_id.as_ref().is_some_and(|i| i.hex().starts_with(v.trim_start_matches("sha256:"))) || Reference::parse(v).ok().zip(Reference::parse(&c.config.image).ok()).is_some_and(|(a, b)| a == b)),
-            "network" => any(&|v| c.networks.contains_key(v) || c.net_mode() == v || e.nets.get(v).is_ok_and(|n| c.networks.contains_key(&n.name))),
-            "volume" => any(&|v| c.mounts.iter().any(|m| m.name == v || m.source == v || m.destination == v)),
-            "publish" | "expose" => any(&|v| s.ports.iter().any(|p| p.host_port.to_string() == v.split('/').next().unwrap_or(v) || p.container_port.to_string() == v)),
-            "restart" | "is-task" => true,
-            _ => true,
-        }
-    })
-}
+pub use kanguro_runtime::inspect::matches;
 pub fn parse_filters(l: &[String]) -> Result<Vec<(String, String)>> {
     l.iter().map(|f| f.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).ok_or_else(|| Error::Invalid(format!("invalid filter {f:?}: use name=value")))).collect()
 }

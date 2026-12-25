@@ -53,7 +53,7 @@ $K exec box sh -c 'exit 9'; eq "exec exit code" 9 $?
 eq "exec stdin" "abc" "$(echo abc | $K exec -i box cat)"
 eq "exec user and env" "33 q" "$($K exec -u 33 -e Q=q box sh -c 'echo $(id -u) $Q')"
 $K exec box nope >/dev/null 2>&1; eq "exec not found" 127 $?
-eq "tty" "/dev/pts/0 24 80" "$(script -qec "stty rows 24 cols 80; $K run --rm -it $ALPINE sh -c 'tty; stty size'" /dev/null | tr -d '\r' | xargs)"
+eq "tty" "/dev/pts/0 24 80" "$(script -qec "stty rows 24 cols 80; $K run --rm -it $ALPINE sh -c 'tty; stty size'" /dev/null | tr -d '\r\000' | sed 's/\^@//g' | xargs)"
 eq "init is pid 1 and reaps" "0" "$($K exec box sh -c '(sleep 0.05 &) ; sleep 0.3; ps -o stat | grep -c Z')"
 $K exec -d box sh -c 'echo later > /tmp/f'; sleep 0.3; eq "detached exec" "later" "$($K exec box cat /tmp/f)"
 has "top" "sleep 1000" "$($K top box)"

@@ -451,3 +451,46 @@ pub fn disk_usage(e: &Engine) -> Result<Value> {
         "BuildCache": [],
     }))
 }
+
+/// Does a container match Docker's list filters?
+pub fn matches(e: &Engine, c: &Container, s: &State, filters: &[(String, String)]) -> bool {
+    let mut by: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (k, v) in filters {
+        by.entry(k).or_default().push(v);
+    }
+    by.iter().all(|(k, vs)| {
+        let any = |f: &dyn Fn(&str) -> bool| vs.iter().any(|v| f(v));
+        match *k {
+            "id" => any(&|v| c.id.starts_with(v)),
+            // `^/name$` is how clients ask for an exact match.
+            "name" => any(&|v| {
+                let n = v.trim_start_matches('^').trim_start_matches('/').trim_end_matches('$');
+                match (v.starts_with('^') || v.starts_with('/'), v.ends_with('$')) {
+                    (true, true) => c.name == n,
+                    (true, false) => c.name.starts_with(n),
+                    (false, true) => c.name.ends_with(n),
+                    _ => c.name.contains(n),
+                }
+            }),
+            "status" => any(&|v| s.status.as_str() == v),
+            "health" => any(&|v| s.health.as_ref().map_or("none", |h| &h.status) == v),
+            "exited" => any(&|v| s.status == Status::Exited && s.exit_code.to_string() == v),
+            // Every label must match, unlike the other filters.
+            "label" => vs.iter().all(|v| match v.split_once('=') {
+                Some((k, x)) => c.config.labels.get(k).is_some_and(|l| l == x),
+                None => c.config.labels.contains_key(*v),
+            }),
+            "ancestor" => {
+                let own = kanguro_image::Reference::parse(&c.config.image).ok();
+                any(&|v| c.config.image == v || c.image_id.as_ref().is_some_and(|i| v.len() >= 6 && i.hex().starts_with(v.trim_start_matches("sha256:"))) || (own.is_some() && kanguro_image::Reference::parse(v).ok() == own))
+            }
+            "network" => any(&|v| c.networks.contains_key(v) || c.net_mode() == v || e.nets.get(v).is_ok_and(|n| c.networks.contains_key(&n.name))),
+            "volume" => any(&|v| c.mounts.iter().any(|m| m.name == v || m.source == v || m.destination == v)),
+            "publish" | "expose" => any(&|v| {
+                let p = v.split('/').next().unwrap_or(v);
+                s.ports.iter().any(|x| x.host_port.to_string() == p) || c.config.exposed_ports.keys().any(|k| k.split('/').next() == Some(p))
+            }),
+            _ => true,
+        }
+    })
+}
