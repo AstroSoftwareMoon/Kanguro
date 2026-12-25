@@ -42,6 +42,8 @@ pub enum Whiteouts {
     User,
     /// apply to the directory itself (flattened root filesystem)
     Apply,
+    /// `.wh.` files have no special meaning (`cp`)
+    Keep,
 }
 
 pub struct ExtractOpts {
@@ -216,7 +218,9 @@ fn unpack(r: &mut impl Read, dest: &Path, opts: &ExtractOpts) -> Result<(u64, u6
         let name = name.to_os_string();
         let dir = dirs.get(&parent)?.try_clone()?;
 
-        if let Some(rest) = name.as_bytes().strip_prefix(WHITEOUT_PREFIX.as_bytes()) {
+        if opts.whiteouts != Whiteouts::Keep
+            && let Some(rest) = name.as_bytes().strip_prefix(WHITEOUT_PREFIX.as_bytes())
+        {
             whiteout(&dir, &name, OsStr::from_bytes(rest), opts.whiteouts)?;
             dirs.last = None;
             continue;

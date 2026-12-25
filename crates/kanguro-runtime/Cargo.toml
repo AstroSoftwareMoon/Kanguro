@@ -17,6 +17,9 @@ futures-util.workspace = true
 hex.workspace = true
 libc.workspace = true
 libcontainer.workspace = true
+oci-spec = { version = "0.10", default-features = false, features = ["runtime"] }
+serde_yaml_ng.workspace = true
+flate2.workspace = true
 nix.workspace = true
 rand.workspace = true
 reqwest.workspace = true

@@ -1,1 +1,185 @@
-fn main() {}
+//! `kanguro`: command line, daemon, supervisor and OCI runtime in one binary.
+
+#[macro_use]
+mod i18n;
+mod attach;
+mod containers;
+mod images;
+mod netvol;
+mod runargs;
+mod term;
+mod tmpl;
+
+use clap::{CommandFactory, Parser, Subcommand};
+use kanguro_runtime::{Engine, Error, Paths, Result};
+use std::sync::atomic::Ordering;
+
+#[derive(Parser)]
+#[command(name = "kanguro", version, about = "Your apps, in a pouch.", disable_help_flag = true, disable_help_subcommand = true, max_term_width = 100, arg_required_else_help = true)]
+struct Cli {
+    /// Print machine-readable JSON
+    #[arg(long, global = true)]
+    json: bool,
+    /// Print help
+    #[arg(long, global = true, action = clap::ArgAction::HelpShort)]
+    help: Option<bool>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)]
+enum Cmd {
+    /// Create and run a new container
+    Run {
+        /// Run in the background and print the container ID
+        #[arg(short, long)]
+        detach: bool,
+        /// Keys that detach the terminal
+        #[arg(long)]
+        detach_keys: Option<String>,
+        /// Forward signals to the process
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        sig_proxy: bool,
+        /// Suppress the pull output
+        #[arg(short, long)]
+        quiet: bool,
+        #[command(flatten)]
+        args: runargs::RunArgs,
+    },
+    /// Create a container without starting it
+    Create {
+        #[command(flatten)]
+        args: runargs::RunArgs,
+    },
+    #[command(flatten)]
+    Containers(containers::Cmd),
+    #[command(flatten)]
+    Images(images::Cmd),
+    #[command(flatten)]
+    NetVol(netvol::Cmd),
+    /// Generate shell completions
+    Completion {
+        /// bash, zsh, fish, powershell or elvish
+        shell: clap_complete::Shell,
+    },
+}
+
+pub fn open() -> Result<Engine> {
+    Engine::open(Paths::from_env())
+}
+pub fn block_on<T>(f: impl Future<Output = Result<T>>) -> Result<T> {
+    tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?.block_on(f)
+}
+
+/// What to try next, for errors where the message alone is not enough.
+fn hint(e: &Error) -> Option<String> {
+    let m = e.to_string();
+    let has = |s: &str| m.contains(s);
+    if has("No such image") {
+        Some(tr!("Download it with `kanguro pull <image>`."))
+    } else if has("No such container") {
+        Some(tr!("List them with `kanguro ps -a`."))
+    } else if has("port is already allocated") {
+        Some(tr!("Stop the program that uses the port or publish on another one, for example `-p 8081:80`."))
+    } else if has("executable file not found") {
+        Some(tr!("Check the command, or open a shell with `kanguro run -it --entrypoint sh <image>`."))
+    } else if has("already in use by container") {
+        Some(tr!("Use another --name, or remove the old one with `kanguro rm <name>`."))
+    } else if has("overlayfs") || has("cgroup") {
+        Some(tr!("Run `kanguro doctor` to check this machine."))
+    } else if has("dns error") || has("error sending request") || has("connect") && has("timed out") {
+        Some(tr!("Check the internet connection and any proxy settings (HTTPS_PROXY)."))
+    } else if matches!(e, Error::Unauthorized(_) | Error::Forbidden(_)) && has("login") {
+        Some(tr!("Log in first with `kanguro login`."))
+    } else {
+        None
+    }
+}
+
+pub fn fail(e: &Error) {
+    if term::json() {
+        eprintln!("{}", serde_json::json!({"error": e.to_string(), "status": e.status()}));
+        return;
+    }
+    eprintln!("{} {e}", term::red(&tr!("Error:")));
+    if let Some(h) = hint(e) {
+        eprintln!("  {} {h}", term::brand("→"));
+    }
+}
+
+fn main() {
+    let argv: Vec<String> = std::env::args().collect();
+    // Internal entry points: they fork, so they run before anything else.
+    match argv.get(1).map(String::as_str) {
+        Some("oci") => std::process::exit(kanguro_runtime::oci::main(argv[2..].to_vec())),
+        Some("__shim") => match argv.get(2) {
+            Some(id) => kanguro_runtime::shim::main(id),
+            None => std::process::exit(2),
+        },
+        Some("__rootless") => std::process::exit(kanguro_runtime::rootless::main()),
+        _ => {}
+    }
+    // SAFETY: restores the default so `kanguro ps | head` ends quietly; no other
+    // thread exists yet.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    let cli = Cli::parse();
+    term::JSON.store(cli.json, Ordering::Relaxed);
+    let filter = std::env::var("KANGURO_LOG").unwrap_or_else(|_| "warn,libcontainer=off,libcgroups=off".into());
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).without_time().with_target(false).try_init();
+    let needs_engine = !matches!(cli.cmd, Cmd::Completion { .. });
+    if needs_engine && let Err(e) = kanguro_runtime::rootless::enter() {
+        fail(&e);
+        std::process::exit(125);
+    }
+    match dispatch(cli.cmd) {
+        Ok(code) => std::process::exit(code),
+        Err(e) => {
+            fail(&e);
+            // Docker's convention: 125 for the engine, 126/127 for the command.
+            let m = e.to_string();
+            std::process::exit(if m.contains("executable file not found") {
+                127
+            } else if m.contains("permission denied: the file") {
+                126
+            } else if argv.get(1).is_some_and(|a| a == "run") {
+                125
+            } else {
+                1
+            });
+        }
+    }
+}
+
+fn dispatch(c: Cmd) -> Result<i32> {
+    match c {
+        Cmd::Run { detach, detach_keys, sig_proxy, quiet, args } => {
+            term::QUIET.store(quiet, Ordering::Relaxed);
+            attach::run(&open()?, args, detach, detach_keys, sig_proxy)
+        }
+        Cmd::Create { args } => {
+            let e = open()?;
+            images::ensure(&e, &args.image, &args.pull, args.platform.as_deref())?;
+            let c = e.create(args.name.as_deref(), args.to_body(false)?)?;
+            c.warnings.iter().for_each(term::warn);
+            println!("{}", c.id);
+            Ok(0)
+        }
+        Cmd::Containers(c) => containers::run(c),
+        Cmd::Images(c) => images::run(c),
+        Cmd::NetVol(c) => netvol::run(c),
+        Cmd::Completion { shell } => {
+            clap_complete::generate(shell, &mut Cli::command(), "kanguro", &mut std::io::stdout());
+            Ok(0)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cli_definition_is_consistent() {
+        Cli::command().debug_assert();
+    }
+}
