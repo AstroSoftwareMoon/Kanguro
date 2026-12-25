@@ -147,7 +147,10 @@ def mc_status(port):
     import socket, struct
     s = socket.create_connection((IP, port), 20 * SLOW); h = IP.encode()
     p = b"\x00\x00" + bytes([len(h)]) + h + struct.pack(">H", port) + b"\x01"; s.sendall(bytes([len(p)]) + p + b"\x01\x00"); b = b""
-    while b.count(b"{") == 0 or b.count(b"{") != b.count(b"}"): b += s.recv(4096)
+    while b.count(b"{") == 0 or b.count(b"{") != b.count(b"}"):
+        d = s.recv(4096)
+        if not d: raise RuntimeError("closed")
+        b += d
     return json.loads(b[b.index(b"{"):])
 def bedrock_status(port):
     """Unconnected ping over UDP, as a Bedrock client does it."""
@@ -176,9 +179,13 @@ def test(k):
     r = app("PATCH", f"/servers/{srv(k)['id']}/build", {"allocation": S["ports"]["25565"], "memory": 1500, "swap": 0, "disk": 3000, "io": 500, "cpu": 150, "feature_limits": {"databases": 0, "backups": 5, "allocations": 1}})
     check("limits changed while running", r["attributes"]["limits"]["cpu"] == 150 and state(k) == "running")
     power(k, "restart"); time.sleep(3); check("restart", until(lambda: ready(k), 250, 2), logs(k))
-    b = cli("POST", f"/servers/{sid(k)}/backups", {"name": "b1"})["attributes"]["uuid"]
     get = lambda: next(x["attributes"] for x in cli("GET", f"/servers/{sid(k)}/backups")["data"] if x["attributes"]["uuid"] == b)
-    check("backup", until(lambda: get()["is_successful"] and get()["completed_at"], 60, 2), get())
+    for _ in range(3):
+        # Wings gives up if the game writes a file while it is being archived.
+        b = cli("POST", f"/servers/{sid(k)}/backups", {"name": "b1"})["attributes"]["uuid"]; until(lambda: get()["completed_at"], 60, 2)
+        if get()["is_successful"]: break
+        time.sleep(10 * SLOW)
+    check("backup", get()["is_successful"], get())
     s = cli("POST", f"/servers/{sid(k)}/schedules", {"name": "s", "minute": "0", "hour": "0", "day_of_week": "*", "day_of_month": "*", "month": "*", "is_active": True})["attributes"]["id"]
     cli("POST", f"/servers/{sid(k)}/schedules/{s}/tasks", {"action": "command", "payload": "say from a schedule", "time_offset": 0})
     cli("POST", f"/servers/{sid(k)}/schedules/{s}/execute", {}); check("scheduled task", until(lambda: "from a schedule" in logs(k), 60, 2), logs(k))

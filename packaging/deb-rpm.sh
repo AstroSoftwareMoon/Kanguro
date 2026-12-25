@@ -7,7 +7,7 @@ case $ARCH in x86_64) DEB=amd64 ;; aarch64) DEB=arm64 ;; *) echo "unknown archit
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$HERE" log -1 --format=%ct 2>/dev/null || date +%s)}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; R=$T/root
 install -Dm755 "$BIN" "$R/usr/bin/kanguro"
-for u in kanguro.socket kanguro.service kanguro-containers.service; do install -Dm644 "$HERE/systemd/$u" "$R/lib/systemd/system/$u"; done
+for u in kanguro.socket kanguro.service kanguro-containers.service; do install -Dm644 "$HERE/systemd/$u" "$R/usr/lib/systemd/system/$u"; done
 install -Dm644 "$HERE/apparmor/kanguro" "$R/etc/apparmor.d/kanguro"
 if "$BIN" --version >/dev/null 2>&1; then  # not when packaging for another processor
   mkdir -p "$R/usr/share/bash-completion/completions" "$R/usr/share/zsh/vendor-completions" "$R/usr/share/fish/vendor_completions.d"

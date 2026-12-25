@@ -27,11 +27,37 @@ impl Executor for Exec {
     fn exec(&self, spec: &Spec) -> Result<(), ExecutorError> {
         let init = spec.annotations().as_ref().is_some_and(|a| a.get(INIT).is_some_and(|v| v == "true"));
         // Only for the container's first process, never for `exec`.
-        if init && nix::unistd::getpid().as_raw() == 1 { run_init(spec) } else { DefaultExecutor {}.exec(spec) }
+        if init && nix::unistd::getpid().as_raw() == 1 { run_init(spec) } else { start_program(spec) }
     }
     fn validate(&self, spec: &Spec) -> Result<(), ExecutorValidationError> {
         DefaultExecutor {}.validate(spec)
     }
+}
+
+/// Become the program. If that fails, say why where the person will look: in the
+/// output of the container, with the words Docker uses.
+fn start_program(spec: &Spec) -> Result<(), ExecutorError> {
+    use std::ffi::CString;
+    let p = spec.process().as_ref().ok_or(ExecutorError::InvalidArg)?;
+    let args = p.args().as_ref().filter(|a| !a.is_empty()).ok_or(ExecutorError::InvalidArg)?;
+    let c = |s: &str| CString::new(s).map_err(|_| ExecutorError::InvalidArg);
+    let name = &args[0];
+    let path = p.env().iter().flatten().find_map(|e| e.strip_prefix("PATH=")).unwrap_or("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+    let runs = |f: &String| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(f).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    // Not execvp: it hands files it does not understand to a shell, which hides
+    // that a program is for another processor.
+    let file = match name.contains('/') {
+        true => name.clone(),
+        false => path.split(':').map(|d| format!("{}/{name}", if d.is_empty() { "." } else { d })).find(runs).unwrap_or_else(|| name.clone()),
+    };
+    let argv = args.iter().map(|a| c(a)).collect::<Result<Vec<_>, _>>()?;
+    let Err(e) = nix::unistd::execv(&c(&file)?, &argv);
+    let why = format!("exec {file}: {}", e.desc().to_lowercase());
+    eprintln!("{why}");
+    Err(ExecutorError::Other(why))
 }
 
 /// Replace our own command line, which would show host paths inside the
@@ -71,7 +97,7 @@ fn run_init(spec: &Spec) -> Result<(), ExecutorError> {
             // Own the terminal, so Ctrl-C reaches the program and not the init.
             let _ = nix::unistd::tcsetpgrp(std::io::stdin(), me);
             sigprocmask(SigmaskHow::SIG_SETMASK, Some(&old), None).map_err(err)?;
-            DefaultExecutor {}.exec(spec)
+            start_program(spec)
         }
         ForkResult::Parent { child } => {
             // Not dumpable: the container cannot reach the host binary through

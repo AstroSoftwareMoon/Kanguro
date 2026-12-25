@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lifecycle, stdio, exec, logs, limits and files.
 . "$(dirname "$0")/lib.sh"
-purge
+D=$(mktemp -d); purge
 $K pull -q $ALPINE >/dev/null || exit 1
 
 echo "== run and exit codes"
@@ -53,6 +53,9 @@ $K exec box sh -c 'exit 9'; eq "exec exit code" 9 $?
 eq "exec stdin" "abc" "$(echo abc | $K exec -i box cat)"
 eq "exec user and env" "33 q" "$($K exec -u 33 -e Q=q box sh -c 'echo $(id -u) $Q')"
 $K exec box nope >/dev/null 2>&1; eq "exec not found" 127 $?
+printf '#!/no/such\n' > "$D/noint"; printf '\177ELFjunk' > "$D/arch"; chmod 755 "$D/noint" "$D/arch"
+eq "missing interpreter is explained" "exec /p: no such file or directory" "$($K run --rm -v "$D/noint:/p" $ALPINE /p 2>&1)"
+eq "wrong processor is explained" "exec /p: exec format error" "$($K run --rm --init -v "$D/arch:/p" $ALPINE /p 2>&1)"
 eq "exec leaves the command's own options alone" "-p x --root y -d --pid-file z -f" "$($K exec box echo -p x --root y -d --pid-file z -f)"
 eq "tty" "/dev/pts/0 24 80" "$(script -qec "stty rows 24 cols 80; $K run --rm -it $ALPINE sh -c 'tty; stty size'" /dev/null | tr -d '\r\000' | sed 's/\^@//g' | xargs)"
 eq "init is pid 1 and reaps" "0" "$($K exec box sh -c '(sleep 0.05 &) ; sleep 0.3; ps -o stat | grep -c Z')"
@@ -62,7 +65,7 @@ has "top" "sleep 1000" "$($K top box)"
 eq "init hides host paths" "kanguro-init" "$($K exec box sh -c 'tr -d "\\0" < /proc/1/cmdline')"
 
 echo "== files"
-D=$(mktemp -d); echo data > "$D/f"; mkdir "$D/dir"; echo x > "$D/dir/x"
+echo data > "$D/f"; mkdir "$D/dir"; echo x > "$D/dir/x"
 $K cp "$D/f" box:/tmp/copied >/dev/null; eq "cp in" "data" "$($K exec box cat /tmp/copied)"
 $K cp "$D/dir" box:/opt >/dev/null; eq "cp folder in" "x" "$($K exec box cat /opt/dir/x)"
 $K cp box:/etc/hostname "$D/h" >/dev/null; eq "cp out" "$($K exec box hostname)" "$(cat "$D/h")"

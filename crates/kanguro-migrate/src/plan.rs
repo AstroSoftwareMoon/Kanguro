@@ -50,6 +50,9 @@ pub struct Plan {
     pub storage: String,
     pub groups: Vec<Group>,
     pub skipped: Vec<Item>,
+    /// Moved by an earlier switch.
+    #[serde(default)]
+    pub already: Vec<String>,
     pub volumes: BTreeMap<String, Vol>,
     /// Docker network definitions by name.
     pub networks: BTreeMap<String, Value>,
@@ -148,11 +151,23 @@ pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> R
         let hit = |l: &[String]| l.iter().any(|x| *x == i.name || i.project.as_deref() == Some(x) || i.id.starts_with(x.as_str()));
         (only.is_empty() || hit(only)) && !hit(exclude)
     };
+    let done: BTreeSet<String> = crate::switch::Journal::load(e)
+        .into_iter()
+        .flat_map(|j| j.entries)
+        .filter(|x| x.phase == crate::switch::Phase::Done)
+        .flat_map(|x| x.group.items.into_iter().map(|i| i.id))
+        .collect();
+    let mut already = Vec::new();
     let mut skipped = Vec::new();
     let mut chosen = Vec::new();
     for mut i in items.clone() {
         if i.blocked.is_none() && !selected(&i) {
             i.blocked = Some("not selected".into());
+        }
+        // Moved before: nothing to do, and nothing to explain.
+        if done.contains(&i.id) && e.find(&i.name).is_ok() {
+            already.push(i);
+            continue;
         }
         if i.blocked.is_none() && e.find(&i.name).is_ok() {
             i.blocked = Some("Kanguro already has a container with this name".into());
@@ -161,6 +176,7 @@ pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> R
     }
     // What a chosen container needs from one that stays behind.
     let staying: Vec<Item> = skipped.clone();
+    let already: Vec<String> = already.into_iter().map(|i| i.name).collect();
     for c in &mut chosen {
         for s in &staying {
             for n in c.networks.iter().filter(|n| s.networks.contains(n) && *n != "bridge") {
@@ -259,6 +275,7 @@ pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> R
         docker_root,
         groups,
         skipped,
+        already,
         volume_bytes: volumes.values().map(|v: &Vol| v.bytes).sum(),
         volumes,
         networks,

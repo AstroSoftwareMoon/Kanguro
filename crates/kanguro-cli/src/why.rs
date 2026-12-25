@@ -196,6 +196,14 @@ pub fn findings(e: &Engine, c: &Container, s: &State, log: &[String]) -> Vec<Fin
         });
     }
     let text = log.join("\n").to_lowercase();
+    if text.lines().any(|l| l.starts_with("exec /") && l.ends_with(": no such file or directory")) {
+        // The file was found a moment before: what is missing is what runs it.
+        v.push(f(
+            tr!("The program is in the image, but the loader or interpreter it needs is not."),
+            tr!("Typical when a program built on Debian or Ubuntu runs on Alpine, or on `FROM scratch`: build it on the same base, or link it statically. In a script, check its first line (#!)."),
+        ));
+        return v;
+    }
     if let Some((_, w, x)) = LOG_RULES.iter().find(|r| text.contains(r.0)) {
         if w.contains("not allowed to open")
             && let Some(o) = ownership(c)

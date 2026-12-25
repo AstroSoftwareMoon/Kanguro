@@ -133,6 +133,9 @@ fn show(p: &Plan) {
             tr!("their data is not moved; servers are stopped in order and started again")
         );
     }
+    if !p.already.is_empty() {
+        println!("{} {}\n", term::green("✔"), tr!("Already in Kanguro: {}", p.already.join(", ")));
+    }
     if !p.skipped.is_empty() {
         println!("{}", term::bold(&tr!("Will stay in Docker")));
         for i in &p.skipped {

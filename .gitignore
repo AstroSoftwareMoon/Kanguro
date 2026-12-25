@@ -6,3 +6,5 @@
 /fuzz/artifacts
 /fuzz/coverage
 /_site
+/packaging/windows/*.exe
+/packaging/windows/*.tar.gz
