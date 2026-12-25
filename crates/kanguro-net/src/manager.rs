@@ -338,7 +338,7 @@ impl NetManager {
                 (n, eps)
             })
             .collect();
-        firewall::apply(&v)
+        firewall::apply(&v, &self.run)
     }
 
     /// Connect a container namespace to a network.

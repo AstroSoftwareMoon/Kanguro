@@ -158,10 +158,71 @@ fn remove_iptables(cmd: &str) {
     }
 }
 
-pub fn apply(nets: &[(Network, Vec<Endpoint>)]) -> Result<()> {
-    nft(&render(nets)).ctx("applying firewall rules")?;
+/// The kernel's counter of nftables changes, by any program. `None` if it cannot be read.
+fn generation() -> Option<u32> {
+    use nix::sys::socket::{AddressFamily, MsgFlags, NetlinkAddr, SockFlag, SockProtocol, SockType, recv, sendto, socket};
+    use std::os::fd::AsRawFd;
+    let s = socket(AddressFamily::Netlink, SockType::Raw, SockFlag::SOCK_CLOEXEC, SockProtocol::NetlinkNetFilter).ok()?;
+    // nlmsghdr (length, type = subsystem 10 << 8 | NFT_MSG_GETGEN, NLM_F_REQUEST) and an empty nfgenmsg.
+    let mut m = Vec::with_capacity(20);
+    m.extend(20u32.to_ne_bytes());
+    m.extend((10u16 << 8 | 16).to_ne_bytes());
+    m.extend(1u16.to_ne_bytes());
+    m.extend([0u8; 12]);
+    sendto(s.as_raw_fd(), &m, &NetlinkAddr::new(0, 0), MsgFlags::empty()).ok()?;
+    let mut b = [0u8; 512];
+    let n = recv(s.as_raw_fd(), &mut b, MsgFlags::MSG_DONTWAIT).ok()?;
+    parse_generation(&b[..n])
+}
+fn parse_generation(b: &[u8]) -> Option<u32> {
+    // Header (16) + nfgenmsg (4), then attributes: length, type, data padded to 4.
+    if u16::from_ne_bytes(b.get(4..6)?.try_into().ok()?) != (10 << 8 | 15) {
+        return None;
+    }
+    let mut at = b.get(20..)?;
+    loop {
+        let (len, typ) = (u16::from_ne_bytes(at.get(..2)?.try_into().ok()?) as usize, u16::from_ne_bytes(at.get(2..4)?.try_into().ok()?));
+        if typ & 0x3fff == 1 {
+            return Some(u32::from_be_bytes(at.get(4..8)?.try_into().ok()?));
+        }
+        at = at.get(len.max(4).next_multiple_of(4)..)?;
+    }
+}
+
+/// Load the rules. `run` keeps a note of the last change that was ours. Every change
+/// makes the kernel wait some 20 ms, so while nobody else touches the firewall, what
+/// is already there is neither rewritten nor checked: a container without published
+/// ports changes nothing.
+pub fn apply(nets: &[(Network, Vec<Endpoint>)], run: &std::path::Path) -> Result<()> {
     let br: Vec<String> = nets.iter().filter(|(n, _)| n.is_bridge()).map(|(n, _)| n.bridge_name()).collect();
-    sync_iptables(&br);
+    let note = run.join("iptables.ok");
+    let rules = render(nets);
+    let line = |g: u32| {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        rules.hash(&mut h);
+        format!("{g} {} {:x}", br.join(","), h.finish())
+    };
+    let before = generation();
+    let old = std::fs::read_to_string(&note).unwrap_or_default();
+    if before.is_some_and(|g| old == line(g)) {
+        return Ok(());
+    }
+    let known = before.is_some_and(|g| old.rsplit_once(' ').is_some_and(|(o, _)| line(g).starts_with(&format!("{o} "))));
+    // Gone until everything worked.
+    let _ = std::fs::remove_file(&note);
+    nft(&rules).ctx("applying firewall rules")?;
+    if !known {
+        sync_iptables(&br);
+    }
+    let after = generation();
+    // The old iptables does not go through nftables: its changes are not counted.
+    let counted = || Command::new("iptables").arg("-V").output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("nf_tables"));
+    if let (Some(a), Some(b)) = (before, after)
+        && if known { b == a.wrapping_add(1) } else { counted() }
+    {
+        let _ = std::fs::write(&note, line(b));
+    }
     Ok(())
 }
 /// True when another program (for example `systemctl restart nftables`, which
@@ -206,6 +267,21 @@ mod tests {
             ipam: Ipam { config: vec![IpamConfig { subnet: "172.18.0.0/16".into(), ..Default::default() }], ..Default::default() },
             options: opts.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
             labels: Default::default(),
+        }
+    }
+    #[test]
+    fn generation_message() {
+        let mut m = vec![0u8; 20];
+        m[4..6].copy_from_slice(&(10u16 << 8 | 15).to_ne_bytes());
+        // Another attribute first (5 bytes, padded to 8), then the counter.
+        for (len, typ, data) in [(5u16, 2u16, vec![7u8, 0, 0, 0]), (8, 1, 1234u32.to_be_bytes().to_vec())] {
+            m.extend(len.to_ne_bytes());
+            m.extend(typ.to_ne_bytes());
+            m.extend(data);
+        }
+        assert_eq!(parse_generation(&m), Some(1234));
+        for n in 0..m.len() {
+            assert_eq!(parse_generation(&m[..n]), None, "cut at {n}");
         }
     }
     #[test]

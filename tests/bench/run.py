@@ -66,7 +66,7 @@ for n, c in usable.items():
     put("run_no_net", n, timed(c + ["run", "--rm", "--network", "none", SMALL, "true"]))
     sh(c + ["rm", "-f", "bench-x"], check=False); sh(c + ["run", "-d", "--name", "bench-x", SMALL, "sleep", "1000"])
     put("exec", n, timed(c + ["exec", "bench-x", "true"]))
-    sh(c + ["rm", "-f", "-t", "0", "bench-x"] if n != "docker" else c + ["rm", "-f", "bench-x"])
+    sh(c + ["rm", "-f"] + (["-t", "0"] if n == "podman" else []) + ["bench-x"])
     # 20 containers started at once.
     names = [f"bench-{i}" for i in range(20)]
     t = time.perf_counter(); ps = [subprocess.Popen(c + ["run", "-d", "--name", x, SMALL, "sleep", "1000"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) for x in names]

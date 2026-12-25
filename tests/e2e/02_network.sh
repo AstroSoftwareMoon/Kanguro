@@ -59,6 +59,11 @@ $K network create --internal lab >/dev/null
 $K run --rm --network lab $ALPINE wget -qO- -T 1 "http://$IP:18081" >/dev/null 2>&1; [ $? -ne 0 ]; eq "internal network has no way out" 0 $?
 eq "sysctl" "1" "$($K run --rm --sysctl net.ipv4.ip_forward=1 $ALPINE cat /proc/sys/net/ipv4/ip_forward)"
 
+echo "== another program touches the firewall"
+C0=$(nft list table inet kanguro 2>/dev/null | grep -c .); $K run --rm $ALPINE true
+nft delete table inet kanguro; $K run --rm $ALPINE true; [ "$(nft list table inet kanguro 2>/dev/null | grep -c .)" -ge "$C0" ]; eq "rules come back with the next container" 0 $?
+iptables -D FORWARD -j KANGURO-FORWARD; $K run --rm $ALPINE true; iptables -C FORWARD -j KANGURO-FORWARD 2>/dev/null; eq "and so does the FORWARD jump" 0 $?
+
 echo "== many at once"
 for i in $(seq 1 20); do $K run -d --name m$i --network front $ALPINE sleep 1000 >/dev/null & done; wait
 eq "20 parallel starts" 20 "$($K ps -q --filter name=^m | wc -l)"
