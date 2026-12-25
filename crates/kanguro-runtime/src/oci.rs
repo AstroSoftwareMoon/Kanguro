@@ -42,7 +42,12 @@ fn start_program(spec: &Spec) -> Result<(), ExecutorError> {
     let args = p.args().as_ref().filter(|a| !a.is_empty()).ok_or(ExecutorError::InvalidArg)?;
     let c = |s: &str| CString::new(s).map_err(|_| ExecutorError::InvalidArg);
     let name = &args[0];
-    let path = p.env().iter().flatten().find_map(|e| e.strip_prefix("PATH=")).unwrap_or("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+    let path = p
+        .env()
+        .iter()
+        .flatten()
+        .find_map(|e| e.strip_prefix("PATH="))
+        .unwrap_or("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
     let runs = |f: &String| {
         use std::os::unix::fs::PermissionsExt;
         std::fs::metadata(f).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -51,7 +56,9 @@ fn start_program(spec: &Spec) -> Result<(), ExecutorError> {
     // that a program is for another processor.
     let file = match name.contains('/') {
         true => name.clone(),
-        false => path.split(':').map(|d| format!("{}/{name}", if d.is_empty() { "." } else { d })).find(runs).unwrap_or_else(|| name.clone()),
+        false => {
+            path.split(':').map(|d| format!("{}/{name}", if d.is_empty() { "." } else { d })).find(runs).unwrap_or_else(|| name.clone())
+        }
     };
     let argv = args.iter().map(|a| c(a)).collect::<Result<Vec<_>, _>>()?;
     let Err(e) = nix::unistd::execv(&c(&file)?, &argv);

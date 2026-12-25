@@ -33,8 +33,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev pkg-config iptables nftables passt uidmap jq
-        continue-on-error: ${{ matrix.os == 'ubuntu-22.04' }} # no passt package there
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev pkg-config iptables nftables uidmap jq
+      - run: sudo apt-get install -y passt || echo "no passt package here (Ubuntu 22.04)"
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --locked
