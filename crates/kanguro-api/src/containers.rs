@@ -275,7 +275,8 @@ pub async fn stats(e: Engine, r: Req, id: &str) -> Result<Resp> {
             // Sampling only reads a few files in memory: cheap enough inline.
             let Some(v) = sample(&e2, &c2, p.as_ref()) else {
                 // Not started yet: wait for it. Stopped: end the stream.
-                if e.raw_state(&c.id).status == Status::Created && !tx.is_closed() {
+                // Removed: nothing will ever come (Wings recreates containers often).
+                if e.raw_state(&c.id).status == Status::Created && !tx.is_closed() && e.find(&c.id).is_ok() {
                     continue;
                 }
                 break;

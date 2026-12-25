@@ -17,6 +17,7 @@ p.add_argument("--kanguro", required=True)
 p.add_argument("--restart-daemon", default="")
 p.add_argument("--image", default="alpine:latest")
 p.add_argument("--servers", type=int, default=3)
+p.add_argument("--soak", type=float, default=0, help="minutes of constant use with every server on, watching for leaks")
 p.add_argument("--slow", type=float, default=1.0, help="multiply every timeout (emulated machines)")
 a = p.parse_args()
 PANEL, API, SFTP = 18090, 18091, 18092
@@ -243,6 +244,30 @@ try:
     print(f"== {a.servers} servers at once"); us = [str(uuid.uuid4()) for _ in range(a.servers)]
     for n, x in enumerate(us): panel["servers"][x] = server(x, 25600 + n, mem=128, image="~kg/game:1"); api("POST", "/api/servers", {"uuid": x, "start_on_completion": True})
     check("all installed and running", until(lambda: all(state(x) == "running" for x in us), 90), [state(x) for x in us])
+
+    if a.soak:
+        print(f"== {a.servers} servers for {a.soak:g} minutes")
+        def proc(pid):
+            rss = sum(int(l.split()[1]) for l in open(f"/proc/{pid}/status") if l.startswith("VmRSS")); return rss, len(os.listdir(f"/proc/{pid}/fd"))
+        def sample():
+            run = os.environ.get("KANGURO_RUN", "/run/kanguro"); d = [0, 0]; h = [0, 0]; n = 0
+            for x in filter(str.isdigit, os.listdir("/proc")):
+                try:
+                    c = open(f"/proc/{x}/cmdline", "rb").read().split(b"\0")
+                    if b"daemon" in c[1:2] and b"kanguro" in c[0]: d = proc(x)
+                    elif b"__shim" in c: r = proc(x); h[0] += r[0]; h[1] += r[1]; n += 1
+                except (OSError, IndexError): pass
+            return {"daemon_kib": d[0], "daemon_fds": d[1], "supervisors": n, "supervisors_kib": h[0], "supervisor_fds": h[1]}
+        end = time.time() + a.soak * 60; i = 0; samples = []
+        while time.time() < end:
+            for x in us: cmd(x, f"round-{i}")
+            if i % 3 == 0: power(us[i % len(us)], "restart")          # one after another
+            if i % 5 == 0: k("exec", us[(i + 7) % len(us)], "true"); k("stats", "--no-stream")
+            time.sleep(5); i += 1
+            if i % 6 == 0: samples.append(sample()); print("      ", json.dumps(samples[-1]), flush=True)
+        until(lambda: all(state(x) == "running" for x in us), 60); time.sleep(3); last = sample(); first = samples[min(2, len(samples) - 1)]
+        check(f"all still running after {i} rounds", all(state(x) == "running" for x in us) and last["supervisors"] >= a.servers, last)
+        for f in ("daemon_kib", "daemon_fds", "supervisors_kib", "supervisor_fds"): check(f"no growth: {f} {first[f]} -> {last[f]}", last[f] <= first[f] * 1.15 + 8)
 
     print("== delete")
     for x in [*us, u]: api("DELETE", f"/api/servers/{x}"); panel["servers"].pop(x)

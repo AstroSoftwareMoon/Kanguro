@@ -23,6 +23,15 @@ kill -9 $DP; wait $DP 2>/dev/null; kill $CP 2>/dev/null; eq "service keeps answe
 start_daemon; eq "same process after it returns" "$P" "$($K inspect -f '{{.State.Pid}}' live)"
 $K restart -t 0 live >/dev/null; until_ok 5 curl -sf http://127.0.0.1:18400; eq "and it can manage it" "alive" "$(curl -s -m 3 http://127.0.0.1:18400)"
 
+echo "== clients that hang up during a silent stream"
+fds() { ls "/proc/$DP/fd" | wc -l; }
+$K run -d --name quiet busybox sleep 1000 >/dev/null; $K create --name never busybox true >/dev/null; sleep 0.5; F=$(fds)
+for p in "containers/quiet/logs?follow=1&stdout=1" events "containers/never/stats" "containers/quiet/wait"; do
+  m=GET; case $p in *wait) m=POST ;; esac
+  for _ in 1 2 3 4 5; do curl -sN -X $m --max-time 1 --unix-socket "$KANGURO_RUN/kanguro.sock" "http://x/$p" >/dev/null & done
+done
+wait $(jobs -p | grep -v "^$DP$"); $K rm -f quiet never >/dev/null; sleep 1.5; eq "the daemon lets go of them" 1 "$([ "$(fds)" -le $((F + 1)) ] && echo 1 || echo "$F -> $(fds)")"
+
 echo "== the supervisor dies"
 $K run -d --name orphan --restart always busybox sh -c 'date +%s%N; exec sleep 1000' >/dev/null; sleep 0.5; C=$($K inspect -f '{{.State.Pid}}' orphan); ID=$($K inspect -f '{{.Id}}' orphan)
 kill -9 "$(pgrep -f "__shim $ID" | head -1)"; gone() { case "$(ps -o stat= -p "$C")" in ""|Z*) return 0 ;; *) return 1 ;; esac; }

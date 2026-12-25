@@ -11,7 +11,8 @@ rust-version.workspace = true
 name = "kanguro"
 path = "src/main.rs"
 
-[dependencies]
+# Everywhere else the command is a thin client of a Linux machine.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
 kanguro-platform.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]

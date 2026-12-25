@@ -264,16 +264,46 @@ async fn handle(e: Engine, req: Request<Incoming>) -> Resp {
     r
 }
 
+/// Completes when the other end has closed the connection completely. A client may
+/// finish sending and keep reading, so hyper is told to accept half-closed
+/// connections; the price is that it cannot tell when nobody is left to read a
+/// stream that happens to be silent (`logs -f`, `events`, `stats`).
+async fn hung_up(fd: OwnedFd) {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    use std::os::fd::AsFd;
+    // SAFETY: the descriptor is owned by the wrapper and stays open as long as it lives.
+    let watch = unsafe { tokio::io::unix::AsyncFd::register_with_interest(fd, tokio::io::Interest::PRIORITY) };
+    let Ok(watch) = watch else { return std::future::pending().await };
+    loop {
+        // Urgent data does not exist on these sockets: only a hang-up wakes us.
+        let Ok(mut g) = watch.ready(tokio::io::Interest::PRIORITY).await else { return std::future::pending().await };
+        let mut p = [PollFd::new(watch.get_ref().as_fd(), PollFlags::empty())];
+        if poll(&mut p, PollTimeout::ZERO).is_ok() && p[0].revents().is_some_and(|r| r.contains(PollFlags::POLLHUP)) {
+            return;
+        }
+        g.clear_ready();
+    }
+}
+
 /// Serve one client until it hangs up.
 pub async fn serve_connection(e: Engine, io: UnixStream) {
+    use std::os::fd::AsFd;
     let svc = hyper::service::service_fn(move |req| {
         let e = e.clone();
         async move { Ok::<_, std::convert::Infallible>(handle(e, req).await) }
     });
-    if let Err(e) =
-        hyper::server::conn::http1::Builder::new().half_close(true).serve_connection(TokioIo::new(io), svc).with_upgrades().await
-    {
-        tracing::debug!("connection ended: {e}");
+    let watch = io.as_fd().try_clone_to_owned();
+    let conn = hyper::server::conn::http1::Builder::new().half_close(true).serve_connection(TokioIo::new(io), svc).with_upgrades();
+    let gone = async {
+        match watch {
+            Ok(fd) => hung_up(fd).await,
+            Err(_) => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        r = conn => if let Err(e) = r { tracing::debug!("connection ended: {e}") },
+        // Dropping the connection drops the response, and with it whoever produces it.
+        () = gone => tracing::debug!("client hung up"),
     }
 }
 

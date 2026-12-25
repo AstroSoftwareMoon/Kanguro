@@ -416,7 +416,7 @@ impl Builder<'_> {
             "ARG" => {
                 for w in words(&i.rest) {
                     let (k, d) = w.split_once('=').map_or((w.as_str(), None), |(a, b)| (a, Some(b)));
-                    let v = self.o.args.get(k).cloned().or(d.map(&x).transpose()?).or_else(|| self.globals.get(k).cloned());
+                    let v = self.o.args.get(k).cloned().or(d.map(x).transpose()?).or_else(|| self.globals.get(k).cloned());
                     if let Some(v) = v {
                         c.args.insert(k.into(), v);
                     }

@@ -54,7 +54,7 @@ reported as such, crash detection, full disk, backups, reinstallation, SFTP, thr
 | ✅ | Power cut half-way, reboot, continue | `tests/vm/powercut.sh`: the virtual machine is killed during a copy. Each service exists once and all of them answer |
 | ✅ | Full disk | Same test: it refuses before stopping anything |
 | ✅ | A service that does not work in Kanguro | `05_switch.sh`: goes back to Docker, the others continue |
-| ✅ | Both of Docker's image stores | `overlay2` and containerd's |
+| ✅ | Both of Docker's image stores | `05_switch.sh` complete with `overlay2` and with containerd's |
 | ✅ | Reflinks | Copies are cloned when the file system can. **Tested only on ext4**, which cannot: the code path with Btrfs or XFS was not run |
 | ⚠️ | Swarm services, `--rm` containers, volumes of third-party drivers | They stay in Docker, and it says why |
 
@@ -106,6 +106,6 @@ health checks, replicas, secrets, configs, `watch`, `config`. Not supported: `de
 |---|---|
 | ✅ | Ubuntu 24.04, x86-64 |
 | ❓ | Ubuntu 22.04, Debian 12, Linux Mint 21 and 22: **not tested**. The release binary is built for their C library |
-| ❓ | ARM64: the tests are set up in continuous integration and have not run yet |
-| ❓ | Windows 10 and 11: `kanguro.exe` and its installer compile, and its logic is tested against a simulated WSL. **Nobody has run it on Windows** |
+@@ARM@@
+| ⚠️ | Windows: `kanguro.exe` compiles and passes its tests on a real Windows machine in continuous integration, with a simulated WSL. The Linux side was tested in a container. **Nobody has started a container from Windows yet** |
 | ❓ | macOS: experimental, compiles, **nobody has run it** |
