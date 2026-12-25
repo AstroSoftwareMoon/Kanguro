@@ -9,6 +9,8 @@ mod containers;
 mod images;
 mod netvol;
 mod runargs;
+mod scan;
+mod switch;
 mod term;
 mod tmpl;
 
@@ -64,6 +66,15 @@ enum Cmd {
     Build(build::BuildArgs),
     /// Run projects described in a Compose file
     Compose(compose::ComposeArgs),
+    /// Move everything from Docker to Kanguro, and back
+    Switch(switch::SwitchArgs),
+    /// Read-only inventory of this server and what could conflict
+    Scan,
+    /// Check that Pterodactyl can use Kanguro
+    Pterodactyl {
+        #[command(subcommand)]
+        cmd: scan::Ptero,
+    },
     /// Run the service that provides the API and starts containers at boot
     Daemon {
         /// Listen on this Unix socket (repeatable)
@@ -195,6 +206,9 @@ fn dispatch(c: Cmd) -> Result<i32> {
         Cmd::Containers(c) => containers::run(c),
         Cmd::Images(c) => images::run(c),
         Cmd::NetVol(c) => netvol::run(c),
+        Cmd::Switch(a) => switch::run(a),
+        Cmd::Scan => scan::run(),
+        Cmd::Pterodactyl { cmd } => scan::ptero(cmd),
         Cmd::Build(a) => build::run(a),
         Cmd::Compose(a) => compose::run(a),
         Cmd::Daemon { socket, group, no_boot } => kanguro_daemon::run(kanguro_daemon::Options { sockets: socket, group, no_boot }).map(|()| 0),

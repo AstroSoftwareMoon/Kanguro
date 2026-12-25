@@ -12,6 +12,7 @@ kanguro-image.workspace = true
 kanguro-net.workspace = true
 kanguro-runtime.workspace = true
 kanguro-api.workspace = true
+kanguro-migrate.workspace = true
 anyhow.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true

@@ -1339,6 +1339,7 @@ dependencies = [
  "hyper-util",
  "kanguro-api",
  "kanguro-image",
+ "kanguro-migrate",
  "kanguro-net",
  "kanguro-runtime",
  "libc",

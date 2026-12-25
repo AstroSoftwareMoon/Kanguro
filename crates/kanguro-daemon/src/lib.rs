@@ -120,7 +120,14 @@ async fn serve(o: Options) -> Result<()> {
 
     if !o.no_boot {
         let e = e.clone();
-        tokio::task::spawn_blocking(move || boot(&e));
+        tokio::task::spawn_blocking(move || {
+            // A switch cut short by a power failure is settled before anything
+            // starts, so no service can run in both engines.
+            if let Err(x) = kanguro_migrate::recover_at_boot(&e) {
+                tracing::error!("{x}");
+            }
+            boot(&e)
+        });
     }
     let e2 = e.clone();
     tokio::spawn(async move {
