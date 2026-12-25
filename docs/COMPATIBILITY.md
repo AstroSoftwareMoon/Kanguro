@@ -34,7 +34,7 @@ MariaDB included.
 | ✅ | Restart, `kill`, limits changed while running, backup, restore, scheduled tasks, reinstallation | From the Panel |
 | ✅ | Power cut with servers on | The Panel and the database came back by themselves; Wings started again exactly the servers that were on. Docker started nothing |
 | ✅ | Going back to Docker | `kanguro switch rollback --with-data`: the Panel with the data created meanwhile, Wings and the servers, running on Docker again |
-| ⚠️ | Fabric with Geyser | Fabric starts. Geyser needs a Microsoft service that the test network blocks, so Bedrock over UDP was **not** seen working. UDP ports are tested with other programs |
+| ✅ | Paper 1.21.8 with Geyser and ViaVersion | **Outside Wings**, on a real processor, with Pterodactyl's official Java image and the options Wings uses (read-only root, no new privileges, limits). Java clients over TCP and Bedrock clients over UDP get an answer from the network, from the host and from another container |
 
 **With a minimal Panel** that makes it repeatable (`tests/wings/run.py`, 36 checks): installer containers and their output, attached
 console, 20,000 lines at once without stopping the game, restarting Kanguro and Wings with servers on, out of memory
@@ -42,8 +42,8 @@ reported as such, crash detection, full disk, backups, reinstallation, SFTP, thr
 
 | | |
 |---|---|
-| ❓ | Paper: **not tested**, its download site is blocked in the test network |
-| ❓ | A Steam egg: **not tested**, same reason |
+| ❓ | A Paper server created from the Panel: **not tested** as such. See Paper above |
+| ❓ | A Steam egg: **not tested**, its download servers are blocked in the test network |
 | ❓ | Transfer between two nodes: **not tested** |
 | ⚠️ | 20 servers at once: tested for **12 minutes**, not for 24 hours, with commands to all of them every 5 seconds and a restart every 15. Memory and open files of Kanguro did not grow. It found a real leak (connections of closed statistics streams), which was fixed |
 
@@ -91,7 +91,7 @@ reported as such, crash detection, full disk, backups, reinstallation, SFTP, thr
 | | | |
 |---|---|---|
 | ✅ | Docker Hub and a private registry (`registry:2`) | Pull, push, resuming, corrupt downloads: `tests/e2e/06_extras.sh` |
-| ❓ | GHCR | Uses the same protocol; downloads from it were blocked in the test network |
+| ✅ | GHCR | Pulls of Pterodactyl's official images. Pushing to it was not tested |
 | ❓ | OCI distribution conformance | The official suite tests registries, and Kanguro is a client: it does not apply |
 | ✅ | Dockerfiles | Stages in parallel, `ARG`, heredocs, `COPY --from/--chown/--chmod`, `RUN --mount` (cache, secret, bind, tmpfs), `.dockerignore`, `ONBUILD`, `HEALTHCHECK`, `SHELL`: `tests/e2e/03_build.sh`. Also built: Pterodactyl's own Java image, unmodified |
 | ❌ | Multi-platform builds in one command, `RUN --mount=type=ssh`, `# syntax=` frontends, cache import and export | They fail with a message that says so |

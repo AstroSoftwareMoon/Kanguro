@@ -1359,7 +1359,8 @@ impl Shim {
             if let Some(fd) = fd {
                 let _ = nix::sys::socket::shutdown(fd.0.as_raw_fd(), nix::sys::socket::Shutdown::Both);
             }
-            for t in pumps {
+            // Those that finished above must not be awaited again.
+            for t in pumps.into_iter().filter(|t| !t.is_finished()) {
                 let _ = t.await;
             }
         });

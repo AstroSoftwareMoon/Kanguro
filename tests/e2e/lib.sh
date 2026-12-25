@@ -18,9 +18,12 @@ has() { case "$3" in *"$2"*) ok "$1" ;; *) ko "$1" "missing [$2] in [$(printf %s
 hasnt() { case "$3" in *"$2"*) ko "$1" "unexpected [$2]" ;; *) ok "$1" ;; esac; }
 # until_ok <seconds> cmd...
 until_ok() { local n=$(($1 * 10)); shift; while [ $n -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 0.1; n=$((n - 1)); done; return 1; }
-purge() { $K ps -aq 2>/dev/null | xargs -r "$K" rm -fv >/dev/null 2>&1; }
+# Supervisors that panicked, noted before their containers disappear.
+panics() { grep -l "panicked at" "$KANGURO_ROOT"/containers/*/shim.log 2>/dev/null | wc -l; }
+PANICS=0
+purge() { PANICS=$((PANICS + $(panics))); $K ps -aq 2>/dev/null | xargs -r "$K" rm -fv >/dev/null 2>&1; }
 finish() {
-  purge
+  purge; eq "no supervisor panicked" 0 "$PANICS"
   # Nothing may be left behind: processes, mounts, namespaces, cgroups.
   sleep 0.3
   eq "no supervisor left" "" "$(pgrep -f "__shim" | while read -r p; do tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qx "KANGURO_RUN=$KANGURO_RUN" && echo "$p"; done)"
