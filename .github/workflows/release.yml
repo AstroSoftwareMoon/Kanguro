@@ -6,12 +6,24 @@ on:
   workflow_dispatch:
 env:
   VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0' }}
+  GH_TOKEN: ${{ github.token }}
 permissions:
-  contents: write
-  id-token: write      # keyless signature
-  attestations: write
+  contents: read
+# Files travel between jobs inside the draft release, not as artifacts: those count
+# against a storage quota shared with every other repository of the account.
 jobs:
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # Nobody sees it until a person presses "Publish".
+      - run: gh release view "$VERSION" >/dev/null 2>&1 || gh release create "$VERSION" --verify-tag --draft --title "Kanguro $VERSION" --notes-file CHANGELOG.md
   linux:
+    needs: draft
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       matrix:
         include:
@@ -19,57 +31,80 @@ jobs:
           - {runner: ubuntu-22.04-arm, arch: aarch64}
     # The oldest supported glibc (2.35), so one binary runs on Ubuntu 22.04+, Debian 12+ and Mint 21+.
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev pkg-config rpm
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --release --locked
-      - run: |
-          V=${VERSION#v}; mkdir out
-          packaging/deb-rpm.sh target/release/kanguro "$V" ${{ matrix.arch }} out
+      - name: Packages
+        run: |
+          mkdir out flat
+          packaging/deb-rpm.sh target/release/kanguro "${VERSION#v}" ${{ matrix.arch }} out
           # Without the version in the name: install.sh fetches it from releases/latest.
-          mkdir flat && cp -r target/release/kanguro packaging/install.sh packaging/uninstall.sh packaging/systemd packaging/apparmor LICENSE NOTICE README.md SECURITY.md CHANGELOG.md flat/
+          cp -r target/release/kanguro packaging/install.sh packaging/uninstall.sh packaging/systemd packaging/apparmor LICENSE NOTICE README.md SECURITY.md CHANGELOG.md flat/
           tar --owner=0 --group=0 -C flat -czf out/kanguro-linux-${{ matrix.arch }}.tar.gz .
-      # Root file system of the Windows machine, built with Kanguro itself.
-      - if: matrix.arch == 'x86_64'
+      - name: Root file system of the Windows machine, built with Kanguro itself
+        if: matrix.arch == 'x86_64'
         run: |
           mkdir ctx && cp -r target/release/kanguro packaging ctx/
           sudo target/release/kanguro build --network host -t kanguro-wsl -f ctx/packaging/wsl/Dockerfile ctx
           id=$(sudo target/release/kanguro create kanguro-wsl true); sudo target/release/kanguro export "$id" | gzip -9 > out/kanguro-wsl-rootfs.tar.gz
-      - uses: actions/upload-artifact@v4
-        with: {name: "linux-${{ matrix.arch }}", path: out}
+          gzip -t out/kanguro-wsl-rootfs.tar.gz && tar tzf out/kanguro-wsl-rootfs.tar.gz | grep -q usr/bin/kanguro-machine
+      - run: ls -l out
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release upload "$VERSION" --clobber out/*
   windows:
     needs: linux
+    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --release --locked -p kanguro-cli
-      - uses: actions/download-artifact@v4
-        with: {name: linux-x86_64, path: linux}
-      - shell: bash
+      - name: Root file system
         run: |
-          V=${VERSION#v}; mkdir out
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then gh release download "$VERSION" -p kanguro-wsl-rootfs.tar.gz -D packaging/windows
+          else echo rehearsal > packaging/windows/kanguro-wsl-rootfs.tar.gz; fi
+      - name: Installer
+        run: |
           choco install nsis -y --no-progress >/dev/null
-          cp target/release/kanguro.exe linux/kanguro-wsl-rootfs.tar.gz packaging/windows/
-          "/c/Program Files (x86)/NSIS/makensis.exe" -DVERSION="$V" packaging/windows/kanguro.nsi
-          mv packaging/windows/kanguro-setup.exe out/kanguro-windows-x86_64-setup.exe
-      - uses: actions/upload-artifact@v4
-        with: {name: windows, path: out}
-  publish:
+          cp target/release/kanguro.exe packaging/windows/
+          "/c/Program Files (x86)/NSIS/makensis.exe" -DVERSION="${VERSION#v}" packaging/windows/kanguro.nsi
+          mkdir out && mv packaging/windows/kanguro-setup.exe out/kanguro-windows-x86_64-setup.exe && ls -l out
+      - name: Install it, use it, remove it
+        shell: pwsh
+        run: |
+          Start-Process out\kanguro-windows-x86_64-setup.exe -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Kanguro\kanguro.exe"
+          & $exe --version; if (-not $?) { exit 1 }
+          if (-not [Environment]::GetEnvironmentVariable('Path','User').Split(';').Contains("$env:LOCALAPPDATA\Kanguro")) { throw 'not in PATH' }
+          Start-Process "$env:LOCALAPPDATA\Kanguro\uninstall.exe" -ArgumentList '/S',"_?=$env:LOCALAPPDATA\Kanguro" -Wait
+          if (Test-Path $exe) { throw 'still there' }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release upload "$VERSION" --clobber out/*
+  finish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [linux, windows]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write      # keyless signature
+      attestations: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {path: dist, merge-multiple: true}
+      - run: mkdir dist && gh release download "$VERSION" -D dist && cp packaging/install.sh dist/
       - uses: anchore/sbom-action@v0
         with: {path: ., format: spdx-json, output-file: "dist/kanguro-${{ github.ref_name }}.spdx.json", upload-artifact: false, upload-release-assets: false}
-      - run: cp packaging/install.sh dist/ && cd dist && rm -f kanguro-wsl-rootfs.tar.gz && sha256sum * > SHA256SUMS
+      - run: cd dist && rm -f SHA256SUMS* && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - uses: sigstore/cosign-installer@v3
       - run: cd dist && cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
       - uses: actions/attest-build-provenance@v2
         with: {subject-path: "dist/*"}
-      - env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release create "$GITHUB_REF_NAME" --draft --title "Kanguro $GITHUB_REF_NAME" --notes-file CHANGELOG.md dist/*
+      - run: gh release upload "$VERSION" --clobber dist/*
