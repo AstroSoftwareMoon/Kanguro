@@ -23,9 +23,9 @@ jobs:
       - run: |
           V=${GITHUB_REF_NAME#v}; mkdir out
           packaging/deb-rpm.sh target/release/kanguro "$V" ${{ matrix.arch }} out
-          D=kanguro-$V-linux-${{ matrix.arch }}; mkdir "$D"
-          cp -r target/release/kanguro packaging/install.sh packaging/uninstall.sh packaging/systemd packaging/apparmor LICENSE NOTICE README.md SECURITY.md CHANGELOG.md "$D"/
-          tar --owner=0 --group=0 -czf "out/$D.tar.gz" "$D"
+          # Without the version in the name: install.sh fetches it from releases/latest.
+          mkdir flat && cp -r target/release/kanguro packaging/install.sh packaging/uninstall.sh packaging/systemd packaging/apparmor LICENSE NOTICE README.md SECURITY.md CHANGELOG.md flat/
+          tar --owner=0 --group=0 -C flat -czf out/kanguro-linux-${{ matrix.arch }}.tar.gz .
       # Root file system of the Windows machine, built with Kanguro itself.
       - if: matrix.arch == 'x86_64'
         run: |
@@ -49,7 +49,7 @@ jobs:
           choco install nsis -y --no-progress >/dev/null
           cp target/release/kanguro.exe linux/kanguro-wsl-rootfs.tar.gz packaging/windows/
           "/c/Program Files (x86)/NSIS/makensis.exe" -DVERSION="$V" packaging/windows/kanguro.nsi
-          mv packaging/windows/kanguro-setup.exe "out/kanguro-$V-windows-x86_64-setup.exe"
+          mv packaging/windows/kanguro-setup.exe out/kanguro-windows-x86_64-setup.exe
       - uses: actions/upload-artifact@v4
         with: {name: windows, path: out}
   publish:

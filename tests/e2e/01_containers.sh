@@ -73,6 +73,8 @@ $K exec box ln -s ../../../../../../../.. /tmp/up; $K cp "$D/f" box:/tmp/up/esca
 $K commit box snap:1 >/dev/null; eq "commit" "data" "$($K run --rm snap:1 cat /tmp/copied)"
 $K export box | tar t | grep -q '^opt/dir/x$'; eq "export" 0 $?
 $K save snap:1 -o "$D/s.tar"; $K rmi snap:1 >/dev/null; $K load -q -i "$D/s.tar" >/dev/null; eq "save and load" "data" "$($K run --rm snap:1 cat /tmp/copied)"
+printf "FROM $ALPINE\nRUN rm -rf /etc/apk && mkdir /etc/apk && echo n > /etc/apk/new\n" | $K build -q -t opq:1 - >/dev/null 2>&1; $K save opq:1 -o "$D/o.tar"; $K rmi opq:1 >/dev/null; $K system prune -af >/dev/null; $K load -q -i "$D/o.tar" >/dev/null
+eq "a folder replaced in a layer hides the old one after load" "new" "$($K run --rm opq:1 ls /etc/apk)"
 $K export box | $K import - flat:1 >/dev/null; eq "import" "x" "$($K run --rm flat:1 cat /opt/dir/x)"
 
 echo "== volumes"

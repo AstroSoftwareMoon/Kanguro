@@ -38,7 +38,7 @@ Section: admin
 Priority: optional
 Homepage: https://github.com/AstroSoftwareMoon/Kanguro
 Installed-Size: $(du -sk "$R" | cut -f1)
-Depends: libc6 (>= 2.35), libseccomp2 (>= 2.5), iptables
+Depends: libc6 (>= 2.35), libseccomp2 (>= 2.5), iptables, nftables
 Recommends: ca-certificates, passt, uidmap, apparmor
 Description: Container engine: your apps, in a pouch
  Runs, builds and manages OCI containers. Compatible with Docker's command
@@ -61,7 +61,7 @@ Summary: Container engine: your apps, in a pouch
 License: Apache-2.0
 URL: https://github.com/AstroSoftwareMoon/Kanguro
 AutoReqProv: no
-Requires: glibc >= 2.35, libseccomp >= 2.5, iptables
+Requires: glibc >= 2.35, libseccomp >= 2.5, iptables, nftables
 Recommends: ca-certificates, passt, shadow-utils
 %global __os_install_post %{nil}
 %global debug_package %{nil}

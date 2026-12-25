@@ -359,7 +359,8 @@ fn whiteout(dir: &OwnedFd, full: &OsStr, victim: &OsStr, how: Whiteouts) -> Resu
 }
 pub fn set_opaque(dir: &Path, how: Whiteouts) -> Result<()> {
     let name = if how == Whiteouts::User { "user.overlay.opaque" } else { "trusted.overlay.opaque" };
-    xattr::set(dir, name, b"y").ctx("marking directory opaque")
+    // `dir` may be a /proc/self/fd link, and a plain `set` would act on the link itself.
+    xattr::set_deref(dir, name, b"y").ctx("marking directory opaque")
 }
 pub fn is_opaque(dir: &Path) -> bool {
     ["trusted.overlay.opaque", "user.overlay.opaque"].iter().any(|n| matches!(xattr::get(dir, n), Ok(Some(v)) if v == b"y"))
@@ -668,6 +669,18 @@ mod tests {
         });
         extract(&data[..], t.path(), &opts()).unwrap();
         assert!(!t.path().join("d/a").exists() && !t.path().join("b").exists() && t.path().join("d/new").exists());
+    }
+    #[test]
+    fn opaque_directories_are_marked_for_overlayfs() {
+        let t = tempfile::tempdir().unwrap();
+        let ar = tarball(|b| {
+            raw(b, "d", tar::EntryType::Directory, "", b"");
+            raw(b, "d/.wh..wh..opq", tar::EntryType::Regular, "", b"");
+            raw(b, "d/new", tar::EntryType::Regular, "", b"x");
+        });
+        extract(&ar[..], t.path(), &ExtractOpts { whiteouts: Whiteouts::User, chown: false, allow_devices: false, owner: None }).unwrap();
+        assert!(is_opaque(&t.path().join("d")));
+        assert!(t.path().join("d/new").exists() && !t.path().join("d/.wh..wh..opq").exists());
     }
 
     #[test]

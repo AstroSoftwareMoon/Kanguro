@@ -207,17 +207,17 @@ pub fn ptero(c: Ptero) -> Result<i32> {
                 if set {
                     want
                 } else {
-                    format!("{u} still uses Docker. `kanguro switch` changes it, or add Environment={want} with `systemctl edit {u}`")
+                    tr!("{} still uses Docker. `kanguro switch` changes it, or add Environment={} with `systemctl edit {}`", u, want, u)
                 },
             );
         }
-        None => add("Wings service", None, "no systemd service named wings was found".into()),
+        None => add("Wings service", None, tr!("no systemd service named wings was found")),
     }
-    let ver = out("wings", &["--version"]).or_else(|| out("/usr/local/bin/wings", &["--version"]));
+    let ver = out("wings", &["version"]).or_else(|| out("/usr/local/bin/wings", &["version"]));
     add(
         "Wings version",
         ver.as_ref().map(|_| true),
-        ver.map(|v| v.lines().next().unwrap_or("").to_string()).unwrap_or_else(|| "the wings binary is not in the PATH".into()),
+        ver.map(|v| v.lines().next().unwrap_or("").to_string()).unwrap_or_else(|| tr!("the wings binary is not in the PATH")),
     );
 
     let sock = UnixStream::connect(p.api_socket()).is_ok();
@@ -227,35 +227,35 @@ pub fn ptero(c: Ptero) -> Result<i32> {
         if sock {
             p.api_socket().display().to_string()
         } else {
-            format!("{} does not answer: systemctl start kanguro", p.api_socket().display())
+            tr!("{} does not answer: systemctl start kanguro", p.api_socket().display())
         },
     );
     if let Some(m) = std::fs::metadata(p.api_socket()).ok().map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o777) {
         add(
             "Socket permissions",
             Some(m & 0o007 == 0),
-            format!("{m:o}{}", if m & 0o007 != 0 { ": any user of this machine has root through it" } else { "" }),
+            format!("{m:o}{}", if m & 0o007 != 0 { tr!(": any user of this machine has root through it") } else { String::new() }),
         );
     }
     let v2 = cgroup::is_v2();
     add(
         "cgroup v2",
         Some(v2),
-        if v2 { "available".into() } else { "missing: limits will not work. Boot with systemd.unified_cgroup_hierarchy=1".into() },
+        if v2 { tr!("available") } else { tr!("missing: limits will not work. Boot with systemd.unified_cgroup_hierarchy=1") },
     );
     if v2 {
         let c = std::fs::read_to_string("/sys/fs/cgroup/cgroup.controllers").unwrap_or_default();
         let miss: Vec<&str> =
             ["cpu", "cpuset", "io", "memory", "pids"].into_iter().filter(|x| !c.split_whitespace().any(|y| y == *x)).collect();
-        add("Controllers", Some(miss.is_empty()), if miss.is_empty() { c.trim().into() } else { format!("missing: {}", miss.join(", ")) });
+        add("Controllers", Some(miss.is_empty()), if miss.is_empty() { c.trim().into() } else { tr!("missing: {}", miss.join(", ")) });
         let sw = cgroup::swap_supported();
         add(
             "Swap limit",
             Some(sw).filter(|x| *x),
             if sw {
-                "available".into()
+                tr!("available")
             } else {
-                "not available: add swapaccount=1 to the kernel command line if your servers use swap limits".into()
+                tr!("not available: add swapaccount=1 to the kernel command line if your servers use swap limits")
             },
         );
         let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
@@ -264,7 +264,7 @@ pub fn ptero(c: Ptero) -> Result<i32> {
         add(
             "CPU burst",
             Some(burst).filter(|x| *x),
-            format!("kernel {}{}", kernel.trim(), if burst { "" } else { ": needs 5.14 or newer; Wings works without it" }),
+            format!("kernel {}{}", kernel.trim(), if burst { String::new() } else { tr!(": needs 5.14 or newer; Wings works without it") }),
         );
     }
     if root && let Ok(e) = crate::open() {
@@ -277,17 +277,17 @@ pub fn ptero(c: Ptero) -> Result<i32> {
                     format!("pterodactyl_nw ({}, {})", n.bridge_name(), n.v4().map(|v| v.0.to_string()).unwrap_or_default()),
                 );
             }
-            Err(_) => add("Network", None, "pterodactyl_nw does not exist yet: Wings creates it when it starts".into()),
+            Err(_) => add("Network", None, tr!("pterodactyl_nw does not exist yet: Wings creates it when it starts")),
         }
         let n = e.containers()?.iter().filter(|c| c.config.labels.get("Service").is_some_and(|s| s == "Pterodactyl")).count();
-        add("Servers", None, format!("{n} containers"));
+        add("Servers", None, tr!("{} containers", n));
     }
     if let Ok(t) = std::fs::read_to_string("/etc/pterodactyl/config.yml")
         && let Ok(c) = serde_yaml_ng::from_str::<Value>(&t)
     {
         let data = c["system"]["data"].as_str().unwrap_or("/var/lib/pterodactyl/volumes").to_string();
         let ok = Path::new(&data).is_dir();
-        add("Server data", Some(ok), if ok { data } else { format!("{data} does not exist") });
+        add("Server data", Some(ok), if ok { data } else { tr!("{} does not exist", data) });
         let used = ports();
         for (what, port) in [
             ("API port", c["api"]["port"].as_u64().unwrap_or(8080)),
@@ -299,14 +299,14 @@ pub fn ptero(c: Ptero) -> Result<i32> {
                 if what == "API port" { "API port" } else { "SFTP port" },
                 Some(ok),
                 match who {
-                    None => format!("{port} is free (Wings is not listening)"),
+                    None => tr!("{} is free (Wings is not listening)", port),
                     Some(w) if ok => format!("{port} ({w})"),
-                    Some(w) => format!("{port} is used by {w}"),
+                    Some(w) => tr!("{} is used by {}", port, w),
                 },
             );
         }
     } else {
-        add("Wings configuration", None, "/etc/pterodactyl/config.yml not found or not readable".into());
+        add("Wings configuration", None, tr!("/etc/pterodactyl/config.yml not found or not readable"));
     }
     let bad = l.iter().filter(|x| x.1 == Some(false)).count();
     if term::json() {
@@ -328,7 +328,7 @@ pub fn ptero(c: Ptero) -> Result<i32> {
     if bad == 0 {
         term::ok(tr!("Ready for Pterodactyl"))
     } else {
-        term::warn(tr!("{} problems to fix", bad))
+        term::warn(tr!("Problems to fix: {}", bad))
     }
     Ok((bad > 0) as i32)
 }

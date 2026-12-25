@@ -27,14 +27,14 @@ pub fn run() -> Result<i32> {
     add(
         "Kernel",
         Some(ver >= need),
-        format!("{rel}{}", if ver >= need { String::new() } else { format!(" (needs {}.{} or newer)", need.0, need.1) }),
+        format!("{rel}{}", if ver >= need { String::new() } else { tr!(" (needs {} or newer)", format!("{}.{}", need.0, need.1)) }),
     );
     let wsl = rel.to_lowercase().contains("microsoft");
     if wsl {
         add(
             "WSL2",
             Some(rel.contains("WSL2") || ver >= (5, 10)),
-            if rel.contains("WSL2") { "yes".into() } else { "WSL1 cannot run containers: wsl --set-version <distro> 2".into() },
+            if rel.contains("WSL2") { tr!("yes") } else { tr!("WSL1 cannot run containers: wsl --set-version <distro> 2") },
         );
     }
     let v2 = cgroup::is_v2();
@@ -44,9 +44,9 @@ pub fn run() -> Result<i32> {
         if v2 {
             read("/sys/fs/cgroup/cgroup.controllers")
         } else if wsl {
-            "missing: add `kernelCommandLine = cgroup_no_v1=all` to .wslconfig".into()
+            tr!("missing: add `kernelCommandLine = cgroup_no_v1=all` to .wslconfig")
         } else {
-            "missing: limits will not work. Boot with systemd.unified_cgroup_hierarchy=1".into()
+            tr!("missing: limits will not work. Boot with systemd.unified_cgroup_hierarchy=1")
         },
     );
     if p.rootless {
@@ -54,64 +54,64 @@ pub fn run() -> Result<i32> {
             "Limits without root",
             Some(cgroup::delegated().is_some()),
             if cgroup::delegated().is_some() {
-                "delegated by systemd".into()
+                tr!("delegated by systemd")
             } else {
-                "no delegated cgroup: memory and CPU limits are ignored. Log in through a normal session with systemd".into()
+                tr!("no delegated cgroup: memory and CPU limits are ignored. Log in through a normal session with systemd")
             },
         );
         add(
             "pasta",
             Some(has("pasta")),
-            if has("pasta") { "installed".into() } else { "missing: containers have no internet. Install the package passt".into() },
+            if has("pasta") { tr!("installed") } else { tr!("missing: containers have no internet. Install the package passt") },
         );
         add(
             "newuidmap",
             Some(has("newuidmap")),
-            if has("newuidmap") { "installed".into() } else { "missing: install the package uidmap".into() },
+            if has("newuidmap") { tr!("installed") } else { tr!("missing: install the package uidmap") },
         );
     }
     let ov = read("/proc/filesystems").contains("overlay") || Command::new("modprobe").arg("overlay").status().is_ok_and(|s| s.success());
     add(
         "overlayfs",
         Some(ov || has("fuse-overlayfs")),
-        if ov { "available".into() } else { "missing in the kernel; fuse-overlayfs is an alternative".into() },
+        if ov { tr!("available") } else { tr!("missing in the kernel; fuse-overlayfs is an alternative") },
     );
     for (t, why) in
         [("nft", "container networks need it: install nftables"), ("iptables", "needed next to UFW or Docker: install iptables")]
     {
-        add(t, Some(has(t)), if has(t) { "installed".into() } else { why.into() });
+        add(t, Some(has(t)), if has(t) { tr!("installed") } else { crate::i18n::t(why) });
     }
     add(
         "conntrack",
         Some(has("conntrack")).filter(|x| *x),
-        if has("conntrack") { "installed".into() } else { "optional: makes UDP ports recover at once after a restart".into() },
+        if has("conntrack") { tr!("installed") } else { tr!("optional: makes UDP ports recover at once after a restart") },
     );
     add(
         "IP forwarding",
         None,
         if read("/proc/sys/net/ipv4/ip_forward") == "1" {
-            "on".into()
+            tr!("on")
         } else {
-            "off: Kanguro turns it on when a network is created".into()
+            tr!("off: Kanguro turns it on when a network is created")
         },
     );
-    add("Seccomp", Some(read("/proc/self/status").contains("Seccomp")), "available".into());
+    add("Seccomp", Some(read("/proc/self/status").contains("Seccomp")), tr!("available"));
     let aa = security::apparmor_enabled();
-    add("AppArmor", Some(aa).filter(|x| *x), if aa { "active".into() } else { "not active: the other protections still apply".into() });
+    add("AppArmor", Some(aa).filter(|x| *x), if aa { tr!("active") } else { tr!("not active: the other protections still apply") });
     if read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1" && p.rootless {
         let ok = Path::new("/etc/apparmor.d/kanguro").exists();
         add(
             "User namespaces",
             Some(ok),
             if ok {
-                "allowed by Kanguro's AppArmor profile".into()
+                tr!("allowed by Kanguro's AppArmor profile")
             } else {
-                "restricted by Ubuntu: install the Kanguro package, which includes the profile".into()
+                tr!("restricted by Ubuntu: install the Kanguro package, which includes the profile")
             },
         );
     }
     let free = kanguro_image::fsutil::free_space(p.root.parent().unwrap_or(Path::new("/")));
-    add("Free space", Some(free > 2 << 30), format!("{} in {}", term::size(free), p.root.display()));
+    add("Free space", Some(free > 2 << 30), tr!("{} in {}", term::size(free), p.root.display()));
     match open() {
         Ok(e) => {
             add("Data folder", Some(true), e.paths.root.display().to_string());
@@ -120,9 +120,9 @@ pub fn run() -> Result<i32> {
                 "Service",
                 Some(sock).filter(|x| *x),
                 if sock {
-                    "running".into()
+                    tr!("running")
                 } else {
-                    "not running: only needed for the API, Pterodactyl and starting containers at boot".into()
+                    tr!("not running: only needed for the API, Pterodactyl and starting containers at boot")
                 },
             );
             if sock && let Ok(m) = std::fs::metadata(e.paths.api_socket()) {
@@ -131,7 +131,7 @@ pub fn run() -> Result<i32> {
                 add(
                     "Socket",
                     Some(!bad),
-                    if bad { "any user can reach it, which is the same as being root".into() } else { "restricted".into() },
+                    if bad { tr!("any user can reach it, which is the same as being root") } else { tr!("restricted") },
                 );
             }
             if !p.rootless {
@@ -139,7 +139,7 @@ pub fn run() -> Result<i32> {
                 add(
                     "Firewall rules",
                     Some(!miss).filter(|x| *x),
-                    if miss { "not loaded yet, or removed by another program: the service restores them".into() } else { "loaded".into() },
+                    if miss { tr!("not loaded yet, or removed by another program: the service restores them") } else { tr!("loaded") },
                 );
             }
         }
@@ -149,7 +149,7 @@ pub fn run() -> Result<i32> {
         let c = kanguro_image::registry::Client::new(None)?;
         c.manifest(&Reference::parse("alpine")?, "latest").await
     });
-    add("Docker Hub", Some(r.is_ok()), r.map(|_| "reachable".into()).unwrap_or_else(|e| e.to_string()));
+    add("Docker Hub", Some(r.is_ok()), r.map(|_| tr!("reachable")).unwrap_or_else(|e| e.to_string()));
     let bad = l.iter().filter(|x| x.1 == Some(false)).count();
     if term::json() {
         println!(
@@ -166,7 +166,7 @@ pub fn run() -> Result<i32> {
             println!("{mark} {:<20} {m}", crate::i18n::t(n));
         }
         println!();
-        if bad == 0 { term::ok(tr!("Everything needed is here")) } else { term::warn(tr!("{} problems to fix", bad)) }
+        if bad == 0 { term::ok(tr!("Everything needed is here")) } else { term::warn(tr!("Problems to fix: {}", bad)) }
     }
     Ok((bad > 0) as i32)
 }
