@@ -360,7 +360,7 @@ impl Builder<'_> {
         };
         self.check_cancel()?;
         self.announce(s, &s.from.text());
-        self.log.line(&format!(" ---> {}\n", &snap.key.trim_start_matches("sha256:").chars().take(12).collect::<String>()));
+        self.log.line(&format!(" ---> {}\n", snap.key.trim_start_matches("sha256:").chars().take(12).collect::<String>()));
         let mut c = Ctx1 { args: Vars::new(), shell: snap.cfg.config.shell.clone().unwrap_or_else(|| vec!["/bin/sh".into(), "-c".into()]) };
         // Triggers left by the base image run first.
         let mut steps = Vec::new();

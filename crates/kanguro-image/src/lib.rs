@@ -13,6 +13,7 @@ pub mod pull;
 pub mod reference;
 pub mod registry;
 pub mod store;
+pub mod time;
 
 pub use config::{ContainerConfig, HealthConfig, History, ImageConfig, StrOrVec};
 pub use digest::Digest;

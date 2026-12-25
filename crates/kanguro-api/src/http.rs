@@ -271,13 +271,12 @@ pub async fn serve_connection(e: Engine, io: UnixStream) {
     }
 }
 
+/// The client's socket, and input that arrived before the upgrade finished.
+pub type Upgraded = (OwnedFd, Vec<u8>);
+
 /// Response for a hijacked stream, and the future that yields the client's
 /// socket with any input that arrived early.
-pub fn hijack(
-    req: Request<Incoming>,
-    tty: bool,
-    version: (u32, u32),
-) -> Result<(Resp, impl Future<Output = Result<(OwnedFd, Vec<u8>)>> + Send)> {
+pub fn hijack(req: Request<Incoming>, tty: bool, version: (u32, u32)) -> Result<(Resp, impl Future<Output = Result<Upgraded>> + Send)> {
     let mut r = empty(101)?;
     let ctype = if tty || version < (1, 42) { "application/vnd.docker.raw-stream" } else { "application/vnd.docker.multiplexed-stream" };
     let h = r.headers_mut();

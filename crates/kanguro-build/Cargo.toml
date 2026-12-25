@@ -12,7 +12,6 @@ kanguro-image.workspace = true
 kanguro-runtime.workspace = true
 kanguro-net.workspace = true
 anyhow.workspace = true
-chrono.workspace = true
 libc.workspace = true
 nix.workspace = true
 reqwest.workspace = true

@@ -67,7 +67,7 @@ impl Writer {
     /// Add raw output. Complete lines are written, the rest waits.
     pub fn push(&mut self, stderr: bool, data: &[u8]) -> Result<()> {
         let i = stderr as usize;
-        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+        let now = kanguro_image::fsutil::now();
         self.buf.clear();
         for piece in data.split_inclusive(|b| *b == b'\n') {
             self.part[i].extend_from_slice(piece);
@@ -90,7 +90,7 @@ impl Writer {
     }
     /// Write what is left without a final newline.
     pub fn flush(&mut self) -> Result<()> {
-        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+        let now = kanguro_image::fsutil::now();
         self.buf.clear();
         for i in 0..2 {
             let line = std::mem::take(&mut self.part[i]);
@@ -173,8 +173,8 @@ pub struct ReadOpts {
     pub timestamps: bool,
     /// None: everything.
     pub tail: Option<usize>,
-    pub since: Option<chrono::DateTime<chrono::Utc>>,
-    pub until: Option<chrono::DateTime<chrono::Utc>>,
+    pub since: Option<kanguro_image::time::Time>,
+    pub until: Option<kanguro_image::time::Time>,
 }
 impl Default for ReadOpts {
     fn default() -> Self {
@@ -237,7 +237,7 @@ pub fn read(path: &Path, o: &ReadOpts, running: impl Fn() -> bool, mut emit: imp
             return Ok(true);
         }
         if (o.since.is_some() || o.until.is_some())
-            && let Ok(t) = chrono::DateTime::parse_from_rfc3339(&r.time)
+            && let Some(t) = kanguro_image::time::Time::parse(&r.time)
         {
             if o.since.is_some_and(|s| t < s) {
                 return Ok(true);
@@ -336,7 +336,7 @@ pub fn read(path: &Path, o: &ReadOpts, running: impl Fn() -> bool, mut emit: imp
         if !alive {
             return Ok(());
         }
-        if o.until.is_some_and(|u| chrono::Utc::now() > u) {
+        if o.until.is_some_and(|u| kanguro_image::time::Time::now() > u) {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(60));

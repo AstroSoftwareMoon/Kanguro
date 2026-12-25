@@ -1,0 +1,36 @@
+# Panel for the end-to-end test. Passwords are for a disposable machine.
+name: panel
+services:
+  database:
+    image: mariadb:11
+    restart: always
+    command: --default-authentication-plugin=mysql_native_password
+    volumes: [db:/var/lib/mysql]
+    environment: {MYSQL_ROOT_PASSWORD: root-test, MYSQL_DATABASE: panel, MYSQL_USER: pterodactyl, MYSQL_PASSWORD: panel-test}
+    healthcheck: {test: [CMD, healthcheck.sh, --connect, --innodb_initialized], interval: 5s, timeout: 30s, retries: 60}
+  cache:
+    image: redis:alpine
+    restart: always
+  panel:
+    image: ptero-panel
+    restart: always
+    ports: ["8000:80"]
+    depends_on: {database: {condition: service_healthy}, cache: {condition: service_started}}
+    volumes: ["storage:/app/storage/app", "./provision:/provision:ro"]
+    environment:
+      APP_ENV: production
+      APP_ENVIRONMENT_ONLY: "true"
+      APP_KEY: base64:MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
+      APP_URL: http://${HOST_IP}:8000
+      APP_TIMEZONE: UTC
+      HASHIDS_SALT: test-salt-0123456789
+      DB_HOST: database
+      DB_USERNAME: pterodactyl
+      DB_PASSWORD: panel-test
+      REDIS_HOST: cache
+      CACHE_DRIVER: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      MAIL_MAILER: log
+volumes: {db: , storage: }
+networks: {default: {ipam: {config: [{subnet: 172.30.0.0/16}]}}}

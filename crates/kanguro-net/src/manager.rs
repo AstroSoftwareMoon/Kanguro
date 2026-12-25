@@ -227,7 +227,7 @@ impl NetManager {
         let n = Network {
             id: random_hex(32),
             name: c.name,
-            created: chrono_now(),
+            created: kanguro_image::fsutil::now(),
             driver: c.driver,
             enable_ipv6: c.enable_ipv6,
             internal: c.internal,
@@ -591,6 +591,3 @@ fn enable_v6_forwarding() {
     }
 }
 
-fn chrono_now() -> String {
-    kanguro_image::fsutil::now()
-}

@@ -21,7 +21,7 @@ pub fn random_hex(bytes: usize) -> String {
 
 /// Current time the way Docker writes it (RFC 3339 with nanoseconds).
 pub fn now() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true)
+    crate::time::Time::now().to_string()
 }
 
 /// Write `data` so that a crash leaves either the old or the new file.
@@ -164,7 +164,7 @@ pub fn mkdir_all_in_root(root: &Path, path: &Path, mode: u32) -> Result<PathBuf>
 
 /// Bytes available to unprivileged users on the filesystem holding `path`.
 pub fn free_space(path: &Path) -> u64 {
-    nix::sys::statvfs::statvfs(path).map(|s| s.blocks_available() as u64 * s.fragment_size() as u64).unwrap_or(u64::MAX)
+    nix::sys::statvfs::statvfs(path).map(|s| s.blocks_available() * s.fragment_size()).unwrap_or(u64::MAX)
 }
 
 /// Recursive disk usage. Hard links are counted once.

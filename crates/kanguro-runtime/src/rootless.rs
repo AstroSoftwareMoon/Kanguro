@@ -231,7 +231,7 @@ fn host_side(p: &Paths, d: &Path) -> Result<()> {
         let mut dec = Decoder::default();
         let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
         while let Ok(true) = dec.fill(c.as_raw_fd()) {
-            if let Ok(Some(r)) = dec.next::<BindReq>() {
+            if let Ok(Some(r)) = dec.message::<BindReq>() {
                 match bind_socket(r.addr, r.proto) {
                     Ok(fd) => drop(send(&c, &0i32, &[fd.as_raw_fd()])),
                     Err(e) => drop(send(&c, &e.raw_os_error().unwrap_or(libc::EIO), &[])),
@@ -305,7 +305,7 @@ fn keeper(p: &Paths, d: &Path, sync: &mut UnixStream) -> Result<()> {
         let mut dec = Decoder::default();
         let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
         let reply = loop {
-            if let Ok(Some(id)) = dec.next::<String>() {
+            if let Ok(Some(id)) = dec.message::<String>() {
                 let mut f = dec.fds.drain(..);
                 break match (f.next(), f.next()) {
                     (Some(sock), Some(log)) => {
@@ -329,7 +329,7 @@ pub fn spawn(run: &Path, id: &str, listener: OwnedFd, log: OwnedFd) -> Result<()
     send(&s, &id.to_string(), &[listener.as_raw_fd(), log.as_raw_fd()])?;
     let mut d = Decoder::default();
     loop {
-        if let Some(r) = d.next::<Reply>()? {
+        if let Some(r) = d.message::<Reply>()? {
             return r.into_result().map(|_| ());
         }
         if !d.fill(s.as_raw_fd())? {
@@ -345,7 +345,7 @@ pub fn bind(run: &Path, addr: SocketAddr, proto: Proto) -> std::io::Result<Owned
     send(&s, &BindReq { addr, proto }, &[]).map_err(other)?;
     let mut d = Decoder::default();
     loop {
-        if let Some(e) = d.next::<i32>().map_err(other)? {
+        if let Some(e) = d.message::<i32>().map_err(other)? {
             return match d.fds.pop() {
                 Some(fd) if e == 0 => Ok(fd),
                 _ => Err(std::io::Error::from_raw_os_error(e)),

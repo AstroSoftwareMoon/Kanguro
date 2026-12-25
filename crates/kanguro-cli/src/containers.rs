@@ -361,19 +361,19 @@ fn state_color(s: &State, text: String) -> String {
     }
 }
 
-fn when(s: &Option<String>) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+fn when(s: &Option<String>) -> Result<Option<kanguro_image::time::Time>> {
     let Some(s) = s else { return Ok(None) };
     if let Some(t) = parse_time(s) {
         return Ok(Some(t));
     }
     if let Ok(n) = s.parse::<f64>() {
-        return Ok(chrono::DateTime::from_timestamp(n as i64, (n.fract() * 1e9) as u32));
+        return Ok(kanguro_image::time::Time::from_unix(n as i64, (n.fract() * 1e9) as u32));
     }
-    if let Ok(d) = chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d") {
-        return Ok(d.and_hms_opt(0, 0, 0).map(|d| d.and_utc()));
+    if let Some(t) = kanguro_image::time::Time::parse_date(s) {
+        return Ok(Some(t));
     }
     let ns = crate::runargs::duration(s)?;
-    Ok(Some(chrono::Utc::now() - chrono::Duration::nanoseconds(ns)))
+    Ok(Some(kanguro_image::time::Time::now().before(ns)))
 }
 
 pub fn run(c: Cmd) -> Result<i32> {
@@ -597,7 +597,7 @@ fn ps(
         }
         json!({
             "ID": if no_trunc { &c.id } else { c.short_id() }, "Names": c.name, "Image": c.config.image, "Command": cmd,
-            "CreatedAt": c.created, "RunningFor": format!("{} ago", parse_time(&c.created).map(|t| kanguro_runtime::inspect::human_duration((chrono::Utc::now() - t).num_seconds())).unwrap_or_default()),
+            "CreatedAt": c.created, "RunningFor": format!("{} ago", parse_time(&c.created).map(|t| kanguro_runtime::inspect::human_duration(t.seconds_ago())).unwrap_or_default()),
             "Status": kanguro_runtime::inspect::status_text(s), "State": s.status, "Ports": ports_text(s),
             "Networks": c.networks.keys().cloned().collect::<Vec<_>>().join(","), "Mounts": c.mounts.iter().map(|m| if m.name.is_empty() { m.source.clone() } else { m.name.clone() }).collect::<Vec<_>>().join(","),
             "Labels": c.config.labels.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(","), "LocalVolumes": "0",
@@ -830,8 +830,8 @@ fn move_over(a: &Path, b: &Path) -> Result<()> {
 fn events(
     e: &Engine,
     filter: &[String],
-    since: Option<chrono::DateTime<chrono::Utc>>,
-    until: Option<chrono::DateTime<chrono::Utc>>,
+    since: Option<kanguro_image::time::Time>,
+    until: Option<kanguro_image::time::Time>,
     format: Option<String>,
 ) -> Result<i32> {
     let f = parse_filters(filter)?;
@@ -839,10 +839,10 @@ fn events(
     loop {
         for v in t.poll()? {
             let at = v["timeNano"].as_i64().unwrap_or(0);
-            if since.is_some_and(|s| at < s.timestamp_nanos_opt().unwrap_or(0)) || !kanguro_runtime::events::matches(&v, &f) {
+            if since.is_some_and(|s| at < s.nanos()) || !kanguro_runtime::events::matches(&v, &f) {
                 continue;
             }
-            if until.is_some_and(|u| at > u.timestamp_nanos_opt().unwrap_or(i64::MAX)) {
+            if until.is_some_and(|u| at > u.nanos()) {
                 return Ok(0);
             }
             match format.as_deref() {
@@ -850,7 +850,7 @@ fn events(
                 Some(f) => println!("{}", tmpl::render(f, &v).map_err(Error::Invalid)?),
                 None if term::json() => println!("{v}"),
                 None => {
-                    let ts = chrono::DateTime::from_timestamp_nanos(at).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                    let ts = kanguro_image::time::Time::from_nanos(at).short();
                     let a: Vec<String> = v["Actor"]["Attributes"]
                         .as_object()
                         .into_iter()
@@ -863,13 +863,13 @@ fn events(
                         term::dim(&ts),
                         v["Type"].as_str().unwrap_or(""),
                         term::bold(v["Action"].as_str().unwrap_or("")),
-                        &v["Actor"]["ID"].as_str().unwrap_or("").chars().take(12).collect::<String>(),
+                        v["Actor"]["ID"].as_str().unwrap_or("").chars().take(12).collect::<String>(),
                         a.join(", ")
                     );
                 }
             }
         }
-        if until.is_some_and(|u| chrono::Utc::now() > u) {
+        if until.is_some_and(|u| kanguro_image::time::Time::now() > u) {
             return Ok(0);
         }
         std::thread::sleep(Duration::from_millis(100));

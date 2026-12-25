@@ -14,7 +14,6 @@ kanguro-runtime.workspace = true
 kanguro-compose.workspace = true
 anyhow.workspace = true
 bytes.workspace = true
-chrono.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true

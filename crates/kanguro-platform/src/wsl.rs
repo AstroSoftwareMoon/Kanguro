@@ -10,7 +10,16 @@ pub const DISTRO: &str = "kanguro";
 const ROOTFS: &str = "kanguro-wsl-rootfs.tar.gz";
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 /// Variables that change how the command behaves and must cross into the machine.
-const PASSED: &[&str] = &["KANGURO_LANG", "KANGURO_DEFAULT_IP", "NO_COLOR", "COMPOSE_PROJECT_NAME", "COMPOSE_PROFILES", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"];
+const PASSED: &[&str] = &[
+    "KANGURO_LANG",
+    "KANGURO_DEFAULT_IP",
+    "NO_COLOR",
+    "COMPOSE_PROJECT_NAME",
+    "COMPOSE_PROFILES",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+];
 
 /// `program` is replaced in tests.
 pub struct Wsl {
@@ -65,7 +74,10 @@ impl Wsl {
         }
         let p = std::env::current_exe()?.with_file_name(ROOTFS);
         if !p.exists() {
-            bail!("{} is missing. It comes with the Windows installer: install Kanguro again, or download it from the same release and put it there", p.display());
+            bail!(
+                "{} is missing. It comes with the Windows installer: install Kanguro again, or download it from the same release and put it there",
+                p.display()
+            );
         }
         Ok(p)
     }
@@ -87,7 +99,9 @@ impl Backend for Wsl {
         }
         Ok(match parse_list(&decode(&o.stdout)).into_iter().find(|d| d.0 == DISTRO) {
             None => Status::NotInstalled,
-            Some((_, _, 1)) => bail!("the {DISTRO} distribution uses WSL 1, which has no containers. Convert it: wsl --set-version {DISTRO} 2"),
+            Some((_, _, 1)) => {
+                bail!("the {DISTRO} distribution uses WSL 1, which has no containers. Convert it: wsl --set-version {DISTRO} 2")
+            }
             Some((_, true, _)) => Status::Running,
             Some(_) => Status::Stopped,
         })
@@ -141,7 +155,10 @@ impl Backend for Wsl {
     /// stays for as long as there are containers running.
     fn keep_alive(&self) -> Result<()> {
         let mut c = self.wsl();
-        c.args(["-d", DISTRO, "--exec", "/usr/bin/kanguro-machine", "keep-alive"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        c.args(["-d", DISTRO, "--exec", "/usr/bin/kanguro-machine", "keep-alive"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -172,7 +189,8 @@ mod tests {
     use super::*;
     #[test]
     fn wsl_output() {
-        let s = "  NAME            STATE           VERSION\r\n* Ubuntu          Running         2\r\n  kanguro         Stopped         2\r\n";
+        let s =
+            "  NAME            STATE           VERSION\r\n* Ubuntu          Running         2\r\n  kanguro         Stopped         2\r\n";
         let utf16: Vec<u8> = s.encode_utf16().flat_map(u16::to_le_bytes).collect();
         assert_eq!(decode(&utf16), s);
         assert_eq!(decode(s.as_bytes()), s);

@@ -151,9 +151,11 @@ async fn tcp(l: std::net::TcpListener, target: SocketAddr) -> std::io::Result<()
 const UDP_IDLE: Duration = Duration::from_secs(120);
 const UDP_CLIENTS: usize = 4096;
 
+type Peers = HashMap<SocketAddr, (Arc<UdpSocket>, Instant)>;
+
 async fn udp(s: std::net::UdpSocket, target: SocketAddr) -> std::io::Result<()> {
     let s = Arc::new(UdpSocket::from_std(s)?);
-    let peers: Arc<Mutex<HashMap<SocketAddr, (Arc<UdpSocket>, Instant)>>> = Default::default();
+    let peers: Arc<Mutex<Peers>> = Default::default();
     let mut buf = vec![0u8; 65_535];
     loop {
         let (n, from) = match s.recv_from(&mut buf).await {

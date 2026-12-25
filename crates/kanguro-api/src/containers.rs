@@ -155,7 +155,7 @@ fn borrow(f: &i32) -> std::os::fd::BorrowedFd<'_> {
 fn log_ctype(tty: bool, v: (u32, u32)) -> &'static str {
     if tty || v < (1, 42) { "application/vnd.docker.raw-stream" } else { "application/vnd.docker.multiplexed-stream" }
 }
-fn timestamp(s: Option<&str>) -> Option<chrono::DateTime<chrono::Utc>> {
+fn timestamp(s: Option<&str>) -> Option<kanguro_image::time::Time> {
     let s = s.filter(|s| !s.is_empty() && *s != "0")?;
     if let Some(t) = parse_time(s) {
         return Some(t);
@@ -165,7 +165,7 @@ fn timestamp(s: Option<&str>) -> Option<chrono::DateTime<chrono::Utc>> {
     while n.len() < 9 {
         n.push('0');
     }
-    chrono::DateTime::from_timestamp(sec.parse().ok()?, n.parse().ok()?)
+    kanguro_image::time::Time::from_unix(sec.parse().ok()?, n.parse().ok()?)
 }
 
 pub async fn logs(e: Engine, r: Req, id: &str) -> Result<Resp> {

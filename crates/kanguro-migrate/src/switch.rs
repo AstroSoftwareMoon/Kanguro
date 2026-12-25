@@ -875,11 +875,11 @@ fn give_back(e: &Engine, d: &Docker, j: &mut Journal, name: &str, phase: Phase, 
     let order = start_order(&raw, &en.group.items);
     let mut first = None;
     for i in &order {
-        if i.running {
-            if let Err(x) = d.start(&i.id) {
-                ui.warn(&format!("Docker could not start {}: {x}", i.name));
-                first.get_or_insert(x);
-            }
+        if i.running
+            && let Err(x) = d.start(&i.id)
+        {
+            ui.warn(&format!("Docker could not start {}: {x}", i.name));
+            first.get_or_insert(x);
         }
         d.set_restart(&i.id, &i.restart)?;
     }
@@ -1065,7 +1065,7 @@ pub fn cleanup_check(e: &Engine) -> Result<Vec<(String, String, String)>> {
         return Err(Error::Conflict("there is nothing to clean: no service is running in Kanguro after a switch".into()));
     }
     for x in &done {
-        let days = x.finished.as_deref().and_then(inspect::parse_time).map(|t| (chrono::Utc::now() - t).num_days()).unwrap_or(0);
+        let days = x.finished.as_deref().and_then(inspect::parse_time).map(|t| t.seconds_ago() / 86_400).unwrap_or(0);
         if days < 7 {
             return Err(Error::Conflict(format!(
                 "{} moved {days} days ago. Cleanup waits for 7 days without failures, so you can still go back",

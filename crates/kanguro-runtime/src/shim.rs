@@ -258,7 +258,7 @@ fn run(id: &str) -> Result<()> {
 /// Read one framed message from an async socket.
 async fn recv(c: &UnixStream, d: &mut Decoder) -> Result<Option<Request>> {
     loop {
-        if let Some(m) = d.next::<Request>()? {
+        if let Some(m) = d.message::<Request>()? {
             return Ok(Some(m));
         }
         c.readable().await?;
@@ -270,6 +270,9 @@ async fn recv(c: &UnixStream, d: &mut Decoder) -> Result<Option<Request>> {
         }
     }
 }
+
+/// A client that asked to attach and has not sent its descriptor yet.
+type PendingAttach = (Rc<Client>, mpsc::Receiver<(u8, Bytes)>, AttachReq);
 
 impl Shim {
     fn save(&self) {
@@ -325,7 +328,7 @@ impl Shim {
     async fn serve(self: Rc<Self>, c: UnixStream) -> Result<()> {
         let mut d = Decoder::default();
         // A client that attached without a descriptor yet.
-        let mut pending: Option<(Rc<Client>, mpsc::Receiver<(u8, Bytes)>, AttachReq)> = None;
+        let mut pending: Option<PendingAttach> = None;
         while let Some(req) = recv(&c, &mut d).await? {
             let reply = match req {
                 Request::Ping => Reply::Ok,
@@ -1531,7 +1534,7 @@ impl Shim {
         for _ in 0..1000 {
             match waitid(Id::All, flags) {
                 Ok(WaitStatus::Exited(p, _) | WaitStatus::Signaled(p, ..)) if !self.tracked.borrow().contains(&p.as_raw()) => {
-                    drop(waitpid(p, Some(WaitPidFlag::WNOHANG)))
+                    let _ = waitpid(p, Some(WaitPidFlag::WNOHANG));
                 }
                 _ => break,
             }

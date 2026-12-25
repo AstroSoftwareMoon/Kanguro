@@ -288,7 +288,7 @@ impl Store {
         }
         img.size = img.layers.iter().filter_map(|l| self.layer_meta(&l.diff_id).ok()).map(|m| m.size).sum();
         if !names.is_empty() {
-            img.last_tagged = Some(chrono::Utc::now().to_rfc3339());
+            img.last_tagged = Some(crate::fsutil::now());
         }
         write_json(&self.image_file(&img.id), &img)?;
         if !names.is_empty() {

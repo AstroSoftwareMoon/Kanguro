@@ -269,9 +269,9 @@ pub fn build(i: &Input, warnings: &mut Vec<String>) -> Result<Value> {
     if h.pid_mode == "host" {
         ns.pop();
     }
-    match &i.netns {
-        Some(p) => ns.push(json!({"type": "network", "path": p})),
-        None => {} // host network
+    // Without one, the container uses the host's network.
+    if let Some(p) = &i.netns {
+        ns.push(json!({"type": "network", "path": p}));
     }
     if h.uts_mode != "host" {
         ns.push(json!({"type": "uts"}));

@@ -17,7 +17,10 @@ Every other command is the same as on Linux: kanguro --help
 ";
 
 fn spanish() -> bool {
-    ["KANGURO_LANG", "LC_ALL", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).is_some_and(|v| v.to_lowercase().starts_with("es"))
+    ["KANGURO_LANG", "LC_ALL", "LANG"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .is_some_and(|v| v.to_lowercase().starts_with("es"))
 }
 fn say(en: &str, es: &str) {
     eprintln!("{}", if spanish() { es } else { en });
@@ -43,10 +46,15 @@ fn ensure(b: &dyn Backend) -> Result<()> {
         Status::Running => Ok(()),
         Status::Stopped => b.start(),
         Status::NotInstalled => {
-            say("Preparing Kanguro's Linux machine (only the first time)...", "Preparando la máquina Linux de Kanguro (solo la primera vez)...");
+            say(
+                "Preparing Kanguro's Linux machine (only the first time)...",
+                "Preparando la máquina Linux de Kanguro (solo la primera vez)...",
+            );
             b.install()
         }
-        Status::Unavailable if cfg!(windows) => bail!("WSL 2 is not installed. Open PowerShell as administrator, run `wsl --install --no-distribution` and restart Windows"),
+        Status::Unavailable if cfg!(windows) => {
+            bail!("WSL 2 is not installed. Open PowerShell as administrator, run `wsl --install --no-distribution` and restart Windows")
+        }
         Status::Unavailable => bail!("Lima is not installed. Install it with `brew install lima`"),
     }
 }
@@ -67,7 +75,10 @@ pub fn run(b: &dyn Backend, argv: Vec<OsString>) -> Result<i32> {
         return Ok(0);
     }
     if matches!(s.first(), Some(&("switch" | "daemon"))) {
-        bail!("`kanguro {}` works on Linux servers. On this system Docker Desktop keeps its data in a machine of its own; export it with `docker save` and `docker compose`, and load it here", s[0]);
+        bail!(
+            "`kanguro {}` works on Linux servers. On this system Docker Desktop keeps its data in a machine of its own; export it with `docker save` and `docker compose`, and load it here",
+            s[0]
+        );
     }
     ensure(b)?;
     let cwd = std::env::current_dir()?;
@@ -83,12 +94,16 @@ fn machine(b: &dyn Backend, a: &[&str]) -> Result<i32> {
     match a {
         ["status"] => {
             let s = b.status()?;
-            println!("{}: {}", b.name(), match s {
-                Status::Unavailable => "not available",
-                Status::NotInstalled => "not installed",
-                Status::Stopped => "stopped",
-                Status::Running => "running",
-            });
+            println!(
+                "{}: {}",
+                b.name(),
+                match s {
+                    Status::Unavailable => "not available",
+                    Status::NotInstalled => "not installed",
+                    Status::Stopped => "stopped",
+                    Status::Running => "running",
+                }
+            );
             return Ok((s != Status::Running) as i32);
         }
         ["start"] => {
@@ -99,7 +114,9 @@ fn machine(b: &dyn Backend, a: &[&str]) -> Result<i32> {
         ["autostart", "on"] => b.autostart(true)?,
         ["autostart", "off"] => b.autostart(false)?,
         ["remove", "--yes"] => b.remove()?,
-        ["remove"] => bail!("this deletes every container, image and volume inside the machine. If you are sure: kanguro machine remove --yes"),
+        ["remove"] => {
+            bail!("this deletes every container, image and volume inside the machine. If you are sure: kanguro machine remove --yes")
+        }
         _ => {
             print!("{HELP}");
             return Ok((!matches!(a, [] | ["--help" | "-h" | "help"])) as i32);

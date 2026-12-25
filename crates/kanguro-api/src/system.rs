@@ -36,7 +36,7 @@ pub async fn auth(r: Req) -> Result<Resp> {
 fn nanos(s: Option<&str>) -> Option<i64> {
     let s = s.filter(|s| !s.is_empty())?;
     if let Some(t) = kanguro_runtime::inspect::parse_time(s) {
-        return t.timestamp_nanos_opt();
+        return Some(t.nanos());
     }
     let (a, b) = s.split_once('.').unwrap_or((s, ""));
     let frac: String = b.chars().chain("000000000".chars()).take(9).collect();
@@ -60,7 +60,7 @@ pub async fn events(e: Engine, r: Req) -> Result<Resp> {
                     return;
                 }
             }
-            if tx.is_closed() || until.is_some_and(|u| chrono::Utc::now().timestamp_nanos_opt().unwrap_or(i64::MAX) > u) {
+            if tx.is_closed() || until.is_some_and(|u| kanguro_image::time::Time::now().nanos() > u) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;

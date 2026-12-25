@@ -177,7 +177,7 @@ fn watch(e: &Engine, n: u32) {
     for c in e.containers().unwrap_or_default() {
         let before = e.raw_state(&c.id);
         // A disk that was mounted late: try again every minute.
-        if n % 12 == 0
+        if n.is_multiple_of(12)
             && !before.status.is_up()
             && before.error.contains("is not mounted")
             && matches!(c.host_config.restart_policy.name.as_str(), "always" | "unless-stopped")
@@ -202,7 +202,7 @@ fn watch(e: &Engine, n: u32) {
             }
         }
     }
-    if n % 3 == 0 {
+    if n.is_multiple_of(3) {
         match e.nets.repair_firewall() {
             Ok(true) => tracing::warn!("another program removed Kanguro's firewall rules; they are back"),
             Ok(false) => {}

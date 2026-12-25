@@ -311,7 +311,7 @@ pub fn import(
 ) -> Result<Image> {
     let _guard = store.in_use()?;
     let l = ingest_layer(store, src)?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::fsutil::now();
     let cfg = ImageConfig {
         created: Some(now.clone()),
         architecture: crate::config::host_arch().into(),

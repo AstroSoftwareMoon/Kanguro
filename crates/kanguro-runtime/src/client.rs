@@ -155,7 +155,7 @@ impl Decoder {
         self.buf.extend_from_slice(&b[..n]);
         Ok(n > 0)
     }
-    pub fn next<T: for<'a> Deserialize<'a>>(&mut self) -> Result<Option<T>> {
+    pub fn message<T: for<'a> Deserialize<'a>>(&mut self) -> Result<Option<T>> {
         if self.buf.len() < 4 {
             return Ok(None);
         }
@@ -188,7 +188,7 @@ impl Conn {
     /// Next reply. An abrupt end means the supervisor died.
     pub fn recv(&mut self) -> Result<Reply> {
         loop {
-            if let Some(r) = self.dec.next::<Reply>()? {
+            if let Some(r) = self.dec.message::<Reply>()? {
                 return r.into_result();
             }
             match self.dec.fill(self.sock.as_raw_fd()) {

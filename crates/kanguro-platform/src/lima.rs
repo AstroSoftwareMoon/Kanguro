@@ -36,7 +36,9 @@ impl Backend for Lima {
     fn status(&self) -> Result<Status> {
         let s = match self.quiet(&["list", "--format", "{{.Name}} {{.Status}}"]) {
             Ok(s) => s,
-            Err(e) if e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) => return Ok(Status::Unavailable),
+            Err(e) if e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {
+                return Ok(Status::Unavailable);
+            }
             Err(e) => return Err(e),
         };
         Ok(match s.lines().find_map(|l| l.strip_prefix(NAME)?.strip_prefix(' ')) {
@@ -58,7 +60,16 @@ impl Backend for Lima {
         r?;
         self.quiet(&["start", "--tty=false", NAME])?;
         self.quiet(&["copy", &bin.to_string_lossy(), &format!("{NAME}:/tmp/kanguro")])?;
-        self.quiet(&["shell", NAME, "sudo", "sh", "-c", "install -m 755 /tmp/kanguro /usr/bin/kanguro && systemctl enable --now kanguro.service"]).context("could not install Kanguro in the machine").map(drop)
+        self.quiet(&[
+            "shell",
+            NAME,
+            "sudo",
+            "sh",
+            "-c",
+            "install -m 755 /tmp/kanguro /usr/bin/kanguro && systemctl enable --now kanguro.service",
+        ])
+        .context("could not install Kanguro in the machine")
+        .map(drop)
     }
     fn start(&self) -> Result<()> {
         self.quiet(&["start", "--tty=false", NAME]).map(drop)

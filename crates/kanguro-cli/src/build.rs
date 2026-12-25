@@ -148,7 +148,7 @@ pub fn run(a: BuildArgs) -> Result<i32> {
     };
     let o = Options {
         // As in Docker, --file is relative to the current folder.
-        dockerfile: a.file.as_deref().filter(|f| *f != "-").map(|f| std::path::absolute(f)).transpose()?.unwrap_or_default(),
+        dockerfile: a.file.as_deref().filter(|f| *f != "-").map(std::path::absolute).transpose()?.unwrap_or_default(),
         context,
         inline,
         tags: a.tag.iter().map(|t| Reference::parse(t)).collect::<Result<_>>()?,

@@ -214,7 +214,7 @@ pub async fn history(e: Engine, name: String) -> Result<Resp> {
             .iter()
             .map(|h| {
                 let size = if h.empty_layer { 0 } else { layers.next().and_then(|l| e.store.layer_meta(&l.diff_id).ok()).map(|m| m.size).unwrap_or(0) };
-                j!({"Id": "<missing>", "Created": h.created.as_deref().and_then(parse_time).map(|t| t.timestamp()).unwrap_or(0), "CreatedBy": h.created_by.clone().unwrap_or_default(), "Tags": null, "Size": size, "Comment": h.comment.clone().unwrap_or_default()})
+                j!({"Id": "<missing>", "Created": h.created.as_deref().and_then(parse_time).map(|t| t.unix()).unwrap_or(0), "CreatedBy": h.created_by.clone().unwrap_or_default(), "Tags": null, "Size": size, "Comment": h.comment.clone().unwrap_or_default()})
             })
             .collect();
         out.reverse();

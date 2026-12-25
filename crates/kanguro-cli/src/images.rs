@@ -173,8 +173,8 @@ pub fn pull(e: &Engine, image: &str, platform: Option<&str>) -> Result<kanguro_i
 
 fn ago(t: Option<&String>) -> String {
     t.and_then(|t| parse_time(t))
-        .filter(|t| t.timestamp() > 0)
-        .map(|t| format!("{} ago", human_duration((chrono::Utc::now() - t).num_seconds())))
+        .filter(|t| t.unix() > 0)
+        .map(|t| format!("{} ago", human_duration(t.seconds_ago())))
         .unwrap_or_else(|| "N/A".into())
 }
 

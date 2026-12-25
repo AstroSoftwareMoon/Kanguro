@@ -16,9 +16,9 @@ fn file(p: &Paths) -> PathBuf {
 }
 
 pub fn emit(p: &Paths, typ: &str, action: &str, id: &str, attrs: StrMap) {
-    let t = chrono::Utc::now();
+    let t = kanguro_image::time::Time::now();
     let mut v = json!({"Type": typ, "Action": action, "Actor": {"ID": id, "Attributes": attrs}, "scope": "local",
-        "time": t.timestamp(), "timeNano": t.timestamp_nanos_opt().unwrap_or(0)});
+        "time": t.unix(), "timeNano": t.nanos()});
     if typ == "container" {
         // Legacy fields still used by older clients.
         v["status"] = json!(action);

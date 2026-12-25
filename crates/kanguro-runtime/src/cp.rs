@@ -88,8 +88,8 @@ impl Engine {
                 String::new()
             };
             let name = clean_abs(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
-            let t = chrono::DateTime::from_timestamp(st.st_mtime, st.st_mtime_nsec as u32).unwrap_or_default();
-            Ok(json!({"name": name, "size": st.st_size, "mode": mode, "mtime": t.to_rfc3339(), "linkTarget": link}))
+            let t = kanguro_image::time::Time::from_unix(st.st_mtime, st.st_mtime_nsec as u32).unwrap_or_default();
+            Ok(json!({"name": name, "size": st.st_size, "mode": mode, "mtime": t.to_string(), "linkTarget": link}))
         })
     }
 

@@ -1,0 +1,69 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev pkg-config
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ignore: RUSTSEC-2026-0543
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev pkg-config iptables passt uidmap jq
+        continue-on-error: ${{ matrix.os == 'ubuntu-22.04' }} # no passt package there
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --locked
+      - run: cargo build --locked
+      # Real containers. Each suite cleans up and checks that nothing is left behind.
+      - name: End-to-end
+        run: |
+          for s in 01_containers 02_network 03_build 04_compose 06_extras; do
+            echo "::group::$s"; sudo env "PATH=$PATH" bash tests/e2e/$s.sh || echo "$s" >> failed; echo "::endgroup::"
+          done
+          [ ! -e failed ] || { echo "failed: $(tr '\n' ' ' < failed)"; exit 1; }
+      # The runner is disposable: its own Docker is moved to Kanguro and back.
+      - name: Switch from Docker
+        run: sudo env "PATH=$PATH" DOCKER_HOST=unix:///var/run/docker.sock bash tests/e2e/05_switch.sh
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p kanguro-platform --locked
+      - run: cargo build -p kanguro-cli --locked
+      - run: |
+          target\debug\kanguro.exe --version
+          target\debug\kanguro.exe machine --help
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p kanguro-platform --locked && cargo build -p kanguro-cli --locked && target/debug/kanguro --version

@@ -26,7 +26,6 @@ kanguro-migrate.workspace = true
 kanguro-tui.workspace = true
 tar.workspace = true
 anyhow.workspace = true
-chrono.workspace = true
 clap.workspace = true
 clap_complete.workspace = true
 crossterm.workspace = true

@@ -244,7 +244,7 @@ impl Cidr {
             return Err(bad());
         }
         let c = Self { addr, prefix };
-        Ok(Self { addr: c.from_bits(c.bits(addr) & c.mask()), prefix })
+        Ok(Self { addr: c.address(c.bits(addr) & c.mask()), prefix })
     }
     fn width(&self) -> u32 {
         if self.addr.is_ipv4() { 32 } else { 128 }
@@ -259,7 +259,7 @@ impl Cidr {
             IpAddr::V6(v) => v.into(),
         }
     }
-    fn from_bits(&self, b: u128) -> IpAddr {
+    fn address(&self, b: u128) -> IpAddr {
         if self.addr.is_ipv4() { Ipv4Addr::from(b as u32).into() } else { Ipv6Addr::from(b).into() }
     }
     pub fn contains(&self, a: IpAddr) -> bool {
@@ -269,7 +269,7 @@ impl Cidr {
         self.contains(o.addr) || o.contains(self.addr)
     }
     pub fn nth(&self, n: u128) -> IpAddr {
-        self.from_bits(self.bits(self.addr) + n)
+        self.address(self.bits(self.addr) + n)
     }
     /// Number of addresses, saturated.
     pub fn size(&self) -> u128 {

@@ -6,8 +6,8 @@ use kanguro_net::{Endpoint, Network, PortMapping};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-pub fn parse_time(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(s).ok().map(|t| t.to_utc())
+pub fn parse_time(s: &str) -> Option<kanguro_image::time::Time> {
+    kanguro_image::time::Time::parse(s)
 }
 
 /// `3 minutes`, `About an hour`, like the Docker CLI.
@@ -28,7 +28,7 @@ pub fn human_duration(secs: i64) -> String {
     }
 }
 fn ago(t: &str) -> String {
-    parse_time(t).map(|t| human_duration((chrono::Utc::now() - t).num_seconds())).unwrap_or_else(|| "some time".into())
+    parse_time(t).map(|t| human_duration(t.seconds_ago())).unwrap_or_else(|| "some time".into())
 }
 
 pub fn status_text(s: &State) -> String {
@@ -237,7 +237,7 @@ impl Engine {
             "Image": c.config.image,
             "ImageID": c.image_id,
             "Command": c.argv().iter().map(|a| if a.contains(' ') { format!("'{a}'") } else { a.clone() }).collect::<Vec<_>>().join(" "),
-            "Created": parse_time(&c.created).map(|t| t.timestamp()).unwrap_or(0),
+            "Created": parse_time(&c.created).map(|t| t.unix()).unwrap_or(0),
             "Ports": port_list(c, s),
             "Labels": c.config.labels,
             "State": s.status,
@@ -289,25 +289,6 @@ fn public_mounts(c: &Container) -> Vec<Value> {
             v
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn durations_read_like_docker() {
-        for (s, t) in [
-            (0, "Less than a second"),
-            (45, "45 seconds"),
-            (60, "About a minute"),
-            (3600, "About an hour"),
-            (7200, "2 hours"),
-            (86_400 * 3, "3 days"),
-            (86_400 * 20, "2 weeks"),
-        ] {
-            assert_eq!(human_duration(s), t);
-        }
-    }
 }
 
 /// `docker image inspect`.
@@ -450,7 +431,7 @@ pub fn image_summary(e: &Engine, i: &kanguro_image::Image, containers: &[Contain
     let dg: Vec<String> = i.repo_digests.iter().filter_map(|d| kanguro_image::Reference::parse(d).ok()).map(|r| r.familiar()).collect();
     json!({
         "Id": i.id, "ParentId": i.parent.as_ref().map(|p| p.to_string()).unwrap_or_default(), "RepoTags": e.store.tags_of(&i.id), "RepoDigests": dg,
-        "Created": c.created.as_deref().and_then(parse_time).map(|t| t.timestamp()).unwrap_or(0), "Size": i.size, "SharedSize": -1,
+        "Created": c.created.as_deref().and_then(parse_time).map(|t| t.unix()).unwrap_or(0), "Size": i.size, "SharedSize": -1,
         "Labels": c.config.labels, "Containers": containers.iter().filter(|c| c.image_id.as_ref() == Some(&i.id)).count(),
     })
 }
@@ -530,4 +511,23 @@ pub fn matches(e: &Engine, c: &Container, s: &State, filters: &[(String, String)
             _ => true,
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn durations_read_like_docker() {
+        for (s, t) in [
+            (0, "Less than a second"),
+            (45, "45 seconds"),
+            (60, "About a minute"),
+            (3600, "About an hour"),
+            (7200, "2 hours"),
+            (86_400 * 3, "3 days"),
+            (86_400 * 20, "2 weeks"),
+        ] {
+            assert_eq!(human_duration(s), t);
+        }
+    }
 }

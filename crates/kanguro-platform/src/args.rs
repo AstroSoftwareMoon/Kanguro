@@ -8,13 +8,36 @@ use std::ffi::OsString;
 /// Options of `run`, `create` and `exec` that take no value. Everything else that
 /// starts with a dash and has no `=` consumes the next argument.
 const FLAGS: &[&str] = &[
-    "--detach", "--interactive", "--tty", "--rm", "--init", "--privileged", "--read-only", "--publish-all", "--quiet", "--json", "--no-healthcheck",
-    "--oom-kill-disable", "--help", "--disable-content-trust",
+    "--detach",
+    "--interactive",
+    "--tty",
+    "--rm",
+    "--init",
+    "--privileged",
+    "--read-only",
+    "--publish-all",
+    "--quiet",
+    "--json",
+    "--no-healthcheck",
+    "--oom-kill-disable",
+    "--help",
+    "--disable-content-trust",
 ];
 const SHORT_FLAGS: &str = "ditqP";
 /// Options whose value is a path of the host, whatever the command.
 const PATHS: &[&str] = &[
-    "-f", "--file", "--env-file", "--label-file", "--cidfile", "--iidfile", "-o", "--output", "-i", "--input", "--project-directory", "--build-context",
+    "-f",
+    "--file",
+    "--env-file",
+    "--label-file",
+    "--cidfile",
+    "--iidfile",
+    "-o",
+    "--output",
+    "-i",
+    "--input",
+    "--project-directory",
+    "--build-context",
 ];
 
 /// Translate `argv` (without the program name). `map` turns a host path into a guest
@@ -48,7 +71,11 @@ pub fn translate(argv: &[OsString], map: &dyn Fn(&str) -> Option<String>) -> Vec
             out.push(format!("{k}={}", option(k, v, map)));
         } else if x.starts_with("--") {
             out.push(x.clone());
-            let value = if runs { !FLAGS.contains(&x.as_str()) } else { PATHS.contains(&x.as_str()) || matches!(x.as_str(), "--volume" | "--mount" | "--secret") };
+            let value = if runs {
+                !FLAGS.contains(&x.as_str())
+            } else {
+                PATHS.contains(&x.as_str()) || matches!(x.as_str(), "--volume" | "--mount" | "--secret")
+            };
             if value && i + 1 < a.len() {
                 i += 1;
                 out.push(option(x, &a[i], map));
@@ -134,7 +161,10 @@ pub fn windows_to_wsl(p: &str) -> Option<String> {
 mod tests {
     use super::*;
     fn t(s: &[&str]) -> Vec<String> {
-        translate(&s.iter().map(OsString::from).collect::<Vec<_>>(), &windows_to_wsl).into_iter().map(|s| s.into_string().unwrap()).collect()
+        translate(&s.iter().map(OsString::from).collect::<Vec<_>>(), &windows_to_wsl)
+            .into_iter()
+            .map(|s| s.into_string().unwrap())
+            .collect()
     }
     #[test]
     fn paths() {
@@ -155,11 +185,47 @@ mod tests {
     #[test]
     fn run_leaves_the_program_alone() {
         assert_eq!(
-            t(&["run", "-it", "--rm", "-v", r"C:\data:/data:ro", "-e", r"P=C:\x", "--name", "web", "alpine", "echo", r"C:\not\touched", "-v", r"C:\a:/b"]),
-            ["run", "-it", "--rm", "-v", "/mnt/c/data:/data:ro", "-e", r"P=C:\x", "--name", "web", "alpine", "echo", r"C:\not\touched", "-v", r"C:\a:/b"]
+            t(&[
+                "run",
+                "-it",
+                "--rm",
+                "-v",
+                r"C:\data:/data:ro",
+                "-e",
+                r"P=C:\x",
+                "--name",
+                "web",
+                "alpine",
+                "echo",
+                r"C:\not\touched",
+                "-v",
+                r"C:\a:/b"
+            ]),
+            [
+                "run",
+                "-it",
+                "--rm",
+                "-v",
+                "/mnt/c/data:/data:ro",
+                "-e",
+                r"P=C:\x",
+                "--name",
+                "web",
+                "alpine",
+                "echo",
+                r"C:\not\touched",
+                "-v",
+                r"C:\a:/b"
+            ]
         );
-        assert_eq!(t(&["run", r"-vD:\m:/m", "--volume=named:/x", r"--mount=type=bind,src=C:\a,dst=/a", "i"]), ["run", "-v/mnt/d/m:/m", "--volume=named:/x", "--mount=type=bind,src=/mnt/c/a,dst=/a", "i"]);
-        assert_eq!(t(&["run", "--env-file", r"C:\e.env", "-p", "80:80", "i", "."]), ["run", "--env-file", "/mnt/c/e.env", "-p", "80:80", "i", "."]);
+        assert_eq!(
+            t(&["run", r"-vD:\m:/m", "--volume=named:/x", r"--mount=type=bind,src=C:\a,dst=/a", "i"]),
+            ["run", "-v/mnt/d/m:/m", "--volume=named:/x", "--mount=type=bind,src=/mnt/c/a,dst=/a", "i"]
+        );
+        assert_eq!(
+            t(&["run", "--env-file", r"C:\e.env", "-p", "80:80", "i", "."]),
+            ["run", "--env-file", "/mnt/c/e.env", "-p", "80:80", "i", "."]
+        );
         assert_eq!(t(&["container", "run", "-v", r"C:\a:/a", "i"]), ["container", "run", "-v", "/mnt/c/a:/a", "i"]);
     }
     #[test]
@@ -170,7 +236,10 @@ mod tests {
     }
     #[test]
     fn other_commands() {
-        assert_eq!(t(&["build", "-t", "demo", "-f", r"C:\p\Dockerfile", r"C:\p"]), ["build", "-t", "demo", "-f", "/mnt/c/p/Dockerfile", "/mnt/c/p"]);
+        assert_eq!(
+            t(&["build", "-t", "demo", "-f", r"C:\p\Dockerfile", r"C:\p"]),
+            ["build", "-t", "demo", "-f", "/mnt/c/p/Dockerfile", "/mnt/c/p"]
+        );
         assert_eq!(t(&["build", "-t", "demo", "."]), ["build", "-t", "demo", "."]);
         assert_eq!(t(&["cp", r"C:\a.txt", "web:/a.txt"]), ["cp", "/mnt/c/a.txt", "web:/a.txt"]);
         assert_eq!(t(&["compose", "-f", r"D:\s\compose.yaml", "up", "-d"]), ["compose", "-f", "/mnt/d/s/compose.yaml", "up", "-d"]);
