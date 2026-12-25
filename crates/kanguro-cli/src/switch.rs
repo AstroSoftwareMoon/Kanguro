@@ -303,7 +303,8 @@ fn finish(o: Outcome, back: bool) -> Result<i32> {
         term::ok(tr!("{} services moved, {} stayed in Docker", o.moved.len(), o.failed.len()));
         if !o.moved.is_empty() {
             term::note(tr!(
-                "Your Docker data is intact. To go back: kanguro switch rollback. Full report: /var/lib/kanguro/switch/report.json"
+                "Your Docker data is intact. To go back: kanguro switch rollback. Full report: {}",
+                open()?.paths.root.join("switch/report.json").display()
             ));
         }
     }

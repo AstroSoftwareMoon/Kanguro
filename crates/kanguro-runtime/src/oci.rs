@@ -147,6 +147,11 @@ fn parse(argv: Vec<String>) -> Result<(String, Args)> {
             _ if cmd.is_none() => cmd = Some(x),
             _ => a.rest.push(x),
         }
+        // What follows the container is the command to run, options and all.
+        if cmd.as_deref() == Some("exec") && a.rest.len() == 1 {
+            a.rest.extend(it);
+            break;
+        }
     }
     Ok((cmd.ok_or_else(|| anyhow!("usage: kanguro oci <create|start|state|kill|delete|exec> ..."))?, a))
 }
@@ -259,4 +264,18 @@ fn run(cmd: &str, a: &Args) -> Result<()> {
         c => bail!("unknown command {c:?}"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+    #[test]
+    fn exec_keeps_the_command_as_written() {
+        let v = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let (c, a) = parse(v("--root /r exec --process /p.json id1 amulecmd -p 4712 --root x -d")).unwrap();
+        assert_eq!((c.as_str(), a.rest, a.detach), ("exec", v("id1 amulecmd -p 4712 --root x -d"), false));
+        assert_eq!((a.process, a.root), (Some("/p.json".into()), "/r".into()));
+        let (c, a) = parse(v("delete id1 --force")).unwrap();
+        assert_eq!((c.as_str(), a.rest, a.force), ("delete", v("id1"), true));
+    }
 }

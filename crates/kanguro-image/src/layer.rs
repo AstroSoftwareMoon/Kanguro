@@ -290,7 +290,12 @@ fn unpack(r: &mut impl Read, dest: &Path, opts: &ExtractOpts) -> Result<(u64, u6
             }
             tar::EntryType::Block | tar::EntryType::Char => {
                 skipped += 1;
-                tracing::warn!(path = %path.display(), "device node in image layer skipped");
+                // Usual in /dev, which the container gets new anyway.
+                if path.starts_with("dev") || path.starts_with("/dev") {
+                    tracing::debug!(path = %path.display(), "device node in image layer skipped");
+                } else {
+                    tracing::warn!(path = %path.display(), "device node in image layer skipped");
+                }
                 continue;
             }
             _ => continue,

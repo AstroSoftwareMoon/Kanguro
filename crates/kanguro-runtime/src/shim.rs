@@ -1422,8 +1422,9 @@ impl Shim {
         if r.tty {
             args.extend(["--console-socket".into(), bundle.join(&sock).display().to_string()]);
         }
+        // The command itself travels in the process file: it may hold secrets, and the
+        // process list is public.
         args.push(self.id.clone());
-        args.extend(r.argv.iter().cloned());
         let res = self.oci(&args.iter().map(String::as_str).collect::<Vec<_>>(), io.child.take().expect("fresh stdio"));
         let pid = fs::read_to_string(&pidf).ok().and_then(|s| s.trim().parse::<i32>().ok());
         for f in [&pf, &pidf, &bundle.join(&sock)] {

@@ -39,7 +39,7 @@ def until(f, seconds=30, every=0.5):
         try:
             r = f()
             if r: return r
-        except Exception as e: r = None
+        except Exception as e: r = None; print('  ..  ', str(e)[:300], flush=True) if 'VERBOSE' in os.environ else None
         if time.time() > end: return r
         time.sleep(every)
 def call(method, url, token, body=None, raw=False):
@@ -101,25 +101,39 @@ WantedBy=multi-user.target
     sh("systemctl daemon-reload; systemctl enable --now wings")
     check("wings connected", until(lambda: wings("GET", "/system").get("version"), 60), sh("journalctl -u wings -n 30 --no-pager").stdout)
 
-def create(k):
+def post_server(k):
     egg, image, env, mem, port = KINDS[k]
-    r = app("POST", "/servers", {"name": k, "user": S["user"], "egg": S["eggs"][egg], "docker_image": image, "environment": env,
+    return app("POST", "/servers", {"name": k, "user": S["user"], "egg": S["eggs"][egg], "docker_image": image, "environment": env,
         "startup": app("GET", f"/nests/1/eggs/{S['eggs'][egg]}")["attributes"]["startup"],
         "limits": {"memory": mem, "swap": 0, "disk": 3000, "io": 500, "cpu": 0}, "feature_limits": {"databases": 0, "backups": 5, "allocations": 1},
         "allocation": {"default": S["ports"][str(port)]}, "skip_scripts": False, "start_on_completion": False})
+
+def create(k):
+    egg, image, env, mem, port = KINDS[k]
+    egg, image, env, mem, port = KINDS[k]
+    # On an emulated machine the Panel and Wings time out on each other now and then;
+    # the Panel deletes the server it could not create, so trying again is safe.
+    r = until(lambda: post_server(k), 120, 10)
+    if not check(f"{k}: created from the Panel", r): return
     a = r["attributes"]; S["servers"][k] = {"id": a["id"], "uuid": a["uuid"], "identifier": a["identifier"]}; save()
     done = until(lambda: app("GET", f"/servers/{a['id']}")["attributes"]["status"] != "installing", 150, 2)
     st = app("GET", f"/servers/{a['id']}")["attributes"]["status"]
     log = f"/var/log/pterodactyl/install/{a['uuid']}.log"
     check(f"{k}: installed by the Panel", done and st is None, (st, open(log).read()[-600:] if os.path.exists(log) else ""))
+    files(k)
+
+def files(k):
+    egg, image, env, mem, port = KINDS[k]
     if k in ("vanilla", "fabric"):
         write(k, "eula.txt", "eula=true\n")
         write(k, "server.properties", "online-mode=false\nview-distance=2\nsimulation-distance=2\nlevel-type=minecraft\\:flat\ngenerate-structures=false\nspawn-monsters=false\nspawn-animals=false\nmax-tick-time=-1\nsync-chunk-writes=false\n")
+    # These community eggs are shell scripts for the entrypoint of another image family;
+    # with Pterodactyl's own entrypoint the startup command has to be a plain command.
+    simple = {"node": "/usr/local/bin/node /home/container/{{MAIN_FILE}}", "python": "/usr/bin/python3 -u /home/container/{{PY_FILE}}"}
+    if k in simple: app("PATCH", f"/servers/{srv(k)['id']}/startup", {"startup": simple[k], "environment": env, "egg": S["eggs"][egg], "image": image, "skip_scripts": False})
     if k == "node":
         write(k, "index.js", "console.log('node ready');require('http').createServer((q,r)=>r.end('node '+process.version)).listen(process.env.SERVER_PORT,'0.0.0.0');process.stdin.on('data',d=>console.log('got '+d));process.on('SIGINT',()=>{console.log('bye');process.exit(0)})\n")
     if k == "python":
-        # The image of the test has Python in /usr/bin instead of /usr/local/bin.
-        app("PATCH", f"/servers/{a['id']}/startup", {"startup": "/usr/bin/python3 -u /home/container/{{PY_FILE}}", "environment": env, "egg": S["eggs"][egg], "image": image, "skip_scripts": False})
         write(k, "app.py", "import http.server,os\nprint('python ready',flush=True)\nhttp.server.HTTPServer(('',int(os.environ['SERVER_PORT'])),http.server.SimpleHTTPRequestHandler).serve_forever()\n")
 
 def ready(k):
@@ -175,19 +189,26 @@ def test(k):
     check("reinstall", until(lambda: app("GET", f"/servers/{srv(k)['id']}")["attributes"]["status"] is None, 150, 2), app("GET", f"/servers/{srv(k)['id']}")["attributes"]["status"])
     start(k, "starts after reinstalling")
 
+def sync():
+    S["servers"] = {}
+    for x in app("GET", "/servers")["data"]:
+        x = x["attributes"]; S["servers"][x["name"]] = {"id": x["id"], "uuid": x["uuid"], "identifier": x["identifier"]}; print(x["name"], x["uuid"], x["status"])
+    save()
+
 def delete(k):
     app("DELETE", f"/servers/{srv(k)['id']}"); u = S["servers"].pop(k)["uuid"]; save()
     check(f"{k}: deleted", until(lambda: not os.path.exists(f"/var/lib/pterodactyl/volumes/{u}"), 30))
 
 c, a = sys.argv[1], sys.argv[2:]
 if c == "setup": setup()
+elif c == "sync": sync()
 elif c == "state":
     for k in S["servers"]: print(k, state(k), KINDS[k][4])
 elif c == "logs": print(logs(a[0]))
 elif c == "check":
     for k in a or S["servers"]:
         check(f"{k}: running and answering", until(lambda: state(k) in ("running", "starting") and answers(k), 250, 2), state(k))
-elif c in ("create", "test", "start", "delete", "power", "cmd"):
+elif c in ("create", "files", "test", "start", "delete", "power", "cmd"):
     if c in ("power", "cmd"): globals()[c](*a)
     else:
         for k in a: globals()[c](k)

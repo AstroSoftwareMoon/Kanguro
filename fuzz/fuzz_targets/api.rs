@@ -11,8 +11,8 @@ libfuzzer_sys::fuzz_target!(|b: &[u8]| {
     if let Ok(s) = std::str::from_utf8(b) {
         let _ = kanguro_api::http::decode(s);
         let _ = (spec::parse_size(s), spec::parse_duration(s), split_port(s), PortMapping::parse(s, None));
-        if let Ok(c) = s.parse::<Cidr>() {
-            assert_eq!(c.to_string().parse::<Cidr>().unwrap().to_string(), c.to_string());
+        if let Ok(c) = Cidr::parse(s) {
+            assert_eq!(Cidr::parse(&c.to_string()).unwrap().to_string(), c.to_string());
         }
     }
 });

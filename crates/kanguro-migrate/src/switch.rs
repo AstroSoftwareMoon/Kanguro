@@ -633,13 +633,18 @@ fn writable_layer(e: &Engine, d: &Docker, v: &Value, id: &str, name: &str, ui: &
     if real.is_empty() {
         return Ok(());
     }
-    let shown: Vec<&str> = real.iter().take(3).map(|x| x.1.as_str()).collect();
-    ui.warn(&format!(
-        "{name} has {} files changed inside the container ({}{}). They are kept, but a recreated container would lose them: use a volume",
-        real.len(),
-        shown.join(", "),
-        if real.len() > 3 { "..." } else { "" }
-    ));
+    // Copied too, but nobody misses them.
+    let passing = |p: &str| ["/run/", "/tmp/", "/var/run/", "/var/tmp/", "/var/lock/", "/var/cache/"].iter().any(|d| p.starts_with(d));
+    let worth: Vec<_> = real.iter().filter(|x| !passing(&x.1)).collect();
+    let shown: Vec<&str> = worth.iter().take(3).map(|x| x.1.as_str()).collect();
+    if !worth.is_empty() {
+        ui.warn(&format!(
+            "{name} has files changed inside the container: {}: {}{}. They are kept, but a recreated container would lose them: use a volume",
+            worth.len(),
+            shown.join(", "),
+            if worth.len() > 3 { "..." } else { "" }
+        ));
+    }
     // Same on-disk format when Docker uses overlay2 directly.
     if let Some(up) = v["GraphDriver"]["Data"]["UpperDir"].as_str().filter(|u| Path::new(u).is_dir()) {
         let dst = e.paths.container(id).join("upper");

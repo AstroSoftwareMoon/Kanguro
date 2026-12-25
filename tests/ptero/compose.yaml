@@ -32,5 +32,7 @@ services:
       SESSION_DRIVER: redis
       QUEUE_CONNECTION: redis
       MAIL_MAILER: log
+      GUZZLE_TIMEOUT: "300"
+      GUZZLE_CONNECT_TIMEOUT: "60"
 volumes: {db: , storage: }
 networks: {default: {ipam: {config: [{subnet: 172.30.0.0/16}]}}}

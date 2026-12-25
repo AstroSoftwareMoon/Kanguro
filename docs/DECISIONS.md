@@ -80,16 +80,15 @@ daemon retries when the disk appears.
   `no`. After a power cut at any point, each service exists exactly once.
 - Containers that share volumes, networks or namespaces move together.
 - Data is copied twice: hot, while the service runs, and a final pass with it stopped. With
-  reflinks, one instant clone. The final pass compares size, times and metadata; `--verify`
-  style hashing is used by the test suite, not by default, because it would lengthen the
-  interruption.
+  reflinks, one instant clone. The final pass compares size, times and metadata. Comparing
+  hashes too is optional (`--verify`) because it lengthens the interruption.
 - Hard links are never used between Docker's data and Kanguro's.
 - Verification compares listening ports before and after, plus the health check.
 
 ## 14. Wings
 Wings is told where the socket is with a systemd drop-in,
-`/etc/systemd/system/wings.service.d/kanguro.conf`. Its unit and `config.yml` are not edited,
-except for nothing: rollback only deletes the drop-in.
+`/etc/systemd/system/wings.service.d/kanguro.conf`. Its unit and `config.yml` are not edited;
+rollback deletes the drop-in.
 
 ## 15. Shared network namespaces (VPN)
 A container with `network_mode: service:vpn` uses the VPN container's namespace, which is kept

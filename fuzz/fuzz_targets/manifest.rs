@@ -16,7 +16,7 @@ libfuzzer_sys::fuzz_target!(|b: &[u8]| {
             // A name survives being printed and read again.
             assert_eq!(Reference::parse(&r.familiar()).unwrap().familiar(), r.familiar());
         }
-        if let Ok(d) = s.parse::<Digest>() {
+        if let Ok(d) = Digest::parse(s) {
             // Digests become file names.
             assert!(!d.to_string().contains(['/', '.']));
         }

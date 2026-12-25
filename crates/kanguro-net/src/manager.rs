@@ -590,4 +590,3 @@ fn enable_v6_forwarding() {
         tracing::warn!("cannot enable IPv6 forwarding: {e}");
     }
 }
-

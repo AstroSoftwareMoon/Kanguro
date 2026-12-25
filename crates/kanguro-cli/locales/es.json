@@ -212,7 +212,7 @@
  "Worth knowing": "Conviene saber",
  "You stopped it, and it did not react in time, so it was killed.": "Lo paraste tú; no reaccionó a tiempo y hubo que matarlo.",
  "You stopped it. Nothing is wrong.": "Lo paraste tú. No pasa nada.",
- "Your Docker data is intact. To go back: kanguro switch rollback. Full report: /var/lib/kanguro/switch/report.json": "Tus datos de Docker están intactos. Para volver: kanguro switch rollback. Informe completo: /var/lib/kanguro/switch/report.json",
+ "Your Docker data is intact. To go back: kanguro switch rollback. Full report: {}": "Tus datos de Docker están intactos. Para volver: kanguro switch rollback. Informe completo: {}",
  "Your apps, in a pouch.": "Tus aplicaciones, en una bolsa.",
  "active": "activo",
  "certificates: left as they are": "certificados: se quedan como están",
