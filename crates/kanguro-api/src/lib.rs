@@ -5,7 +5,7 @@
 //! container's supervisor, so it survives a daemon restart.
 
 mod containers;
-mod http;
+pub mod http;
 mod images;
 mod system;
 

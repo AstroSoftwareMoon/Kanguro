@@ -1,8 +1,8 @@
 name: CI
 on:
   push:
-    branches: [main]
   pull_request:
+    branches: [main]
 permissions:
   contents: read
 concurrency:
@@ -42,7 +42,7 @@ jobs:
       # Real containers. Each suite cleans up and checks that nothing is left behind.
       - name: End-to-end
         run: |
-          for s in 01_containers 02_network 03_build 04_compose 06_extras; do
+          for s in 01_containers 02_network 03_build 04_compose 06_extras 07_security; do
             echo "::group::$s"; sudo env "PATH=$PATH" bash tests/e2e/$s.sh || echo "$s" >> failed; echo "::endgroup::"
           done
           [ ! -e failed ] || { echo "failed: $(tr '\n' ' ' < failed)"; exit 1; }
@@ -61,6 +61,8 @@ jobs:
           target\debug\kanguro.exe --version
           target\debug\kanguro.exe machine --help
   macos:
+    # Experimental platform, and the most expensive runner: not on every branch.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

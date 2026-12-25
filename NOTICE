@@ -1,0 +1,20 @@
+Kanguro
+Copyright 2026 The Kanguro contributors
+
+Licensed under the Apache License, Version 2.0.
+
+This product includes:
+
+- The default seccomp profile of Moby (crates/kanguro-runtime/assets/seccomp-default.json),
+  Copyright 2013-2018 Docker, Inc. and The Moby Authors, Apache License 2.0.
+  https://github.com/moby/profiles
+
+- An AppArmor profile (crates/kanguro-runtime/assets/apparmor-default) that follows the
+  rules of Moby's default profile, Apache License 2.0.
+
+It is linked with libcontainer and libcgroups from youki (Apache License 2.0,
+https://github.com/youki-dev/youki) and with other libraries listed, with their
+licences, in the SBOM published with every release and in Cargo.lock.
+
+Docker, Kubernetes, Windows, macOS, Pterodactyl, Jellyfin and other names belong to
+their owners. Kanguro is an independent project, not affiliated with any of them.

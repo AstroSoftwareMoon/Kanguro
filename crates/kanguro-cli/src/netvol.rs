@@ -339,6 +339,9 @@ pub fn run(c: Cmd) -> Result<i32> {
                 n += prune_volumes(&e, false)?.1;
             }
             let (i, m) = crate::images::prune(&e, all)?;
+            if all {
+                n += kanguro_build::prune_cache(&e)?;
+            }
             term::ok(tr!("Removed {} containers, {} networks and {} image items", c.len(), nets.len(), i.len()));
             println!("Total reclaimed space: {}", term::size(n + m));
             Ok(0)

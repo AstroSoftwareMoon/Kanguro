@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Kanguro">
+  <rect width="256" height="256" rx="56" fill="#FBEBD6"/>
+  <g transform="translate(-45.300 -7.900) scale(.677)">
+    <path d="M214 122C176 92 160 48 172 18c5-12 20-13 30-4 28 24 44 62 44 100z" transform="translate(0 38)" fill="#C8603D"/>
+    <path d="M216 108c-22-22-34-50-29-74 20 18 34 44 37 70z" transform="translate(0 38)" fill="#F3C9A8"/>
+    <path d="M298 122c38-30 54-74 42-104-5-12-20-13-30-4-28 24-44 62-44 100z" transform="translate(0 38)" fill="#C8603D"/>
+    <path d="M296 108c22-22 34-50 29-74-20 18-34 44-37 70z" transform="translate(0 38)" fill="#F3C9A8"/>
+    <g transform="translate(-76.800 -5.200) scale(1.300)">
+      <path d="M256 84c50 0 82 30 82 70 0 26-14 42-30 60-14 16-28 34-52 34s-38-18-52-34c-16-18-30-34-30-60 0-40 32-70 82-70z" fill="#D06B46"/>
+      <path d="M256 158c26 0 42 20 42 44 0 26-18 42-42 42s-42-16-42-42c0-24 16-44 42-44z" fill="#FBEBD6"/>
+      <path d="M256 186c14 0 22 5 22 13s-10 17-22 17-22-9-22-17 8-13 22-13z" fill="#3B1D13"/>
+      <path d="M256 216v9m0 0c-5 8-15 8-20 2m20-2c5 8 15 8 20 2" fill="none" stroke="#3B1D13" stroke-width="5" stroke-linecap="round"/>
+      <g fill="#3B1D13"><circle cx="212" cy="152" r="11"/><circle cx="300" cy="152" r="11"/></g>
+      <g fill="#fff"><circle cx="216" cy="148" r="4"/><circle cx="304" cy="148" r="4"/></g>
+    </g>
+  </g>
+</svg>

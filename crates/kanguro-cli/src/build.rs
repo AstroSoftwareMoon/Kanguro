@@ -188,3 +188,24 @@ pub fn run(a: BuildArgs) -> Result<i32> {
     }
     Ok(0)
 }
+
+#[derive(clap::Subcommand)]
+pub enum BuilderCmd {
+    /// Remove the build cache, including cache mounts
+    Prune {
+        /// Accepted for compatibility: the whole cache is always removed
+        #[arg(short, long)]
+        all: bool,
+        #[arg(short, long)]
+        force: bool,
+    },
+}
+
+pub fn builder(c: BuilderCmd) -> Result<i32> {
+    let BuilderCmd::Prune { force, .. } = c;
+    if !force && !term::confirm(&tr!("Remove the whole build cache?")) {
+        return Ok(1);
+    }
+    println!("Total reclaimed space: {}", term::size(kanguro_build::prune_cache(&crate::open()?)?));
+    Ok(0)
+}

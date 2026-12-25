@@ -1,0 +1,70 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write      # keyless signature
+  attestations: write
+jobs:
+  linux:
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, arch: x86_64}
+          - {runner: ubuntu-22.04-arm, arch: aarch64}
+    # The oldest supported glibc (2.35), so one binary runs on Ubuntu 22.04+, Debian 12+ and Mint 21+.
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev pkg-config rpm
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked
+      - run: |
+          V=${GITHUB_REF_NAME#v}; mkdir out
+          packaging/deb-rpm.sh target/release/kanguro "$V" ${{ matrix.arch }} out
+          D=kanguro-$V-linux-${{ matrix.arch }}; mkdir "$D"
+          cp -r target/release/kanguro packaging/install.sh packaging/uninstall.sh packaging/systemd packaging/apparmor LICENSE NOTICE README.md SECURITY.md CHANGELOG.md "$D"/
+          tar --owner=0 --group=0 -czf "out/$D.tar.gz" "$D"
+      # Root file system of the Windows machine, built with Kanguro itself.
+      - if: matrix.arch == 'x86_64'
+        run: |
+          mkdir ctx && cp -r target/release/kanguro packaging ctx/
+          sudo target/release/kanguro build --network host -t kanguro-wsl -f ctx/packaging/wsl/Dockerfile ctx
+          id=$(sudo target/release/kanguro create kanguro-wsl true); sudo target/release/kanguro export "$id" | gzip -9 > out/kanguro-wsl-rootfs.tar.gz
+      - uses: actions/upload-artifact@v4
+        with: {name: "linux-${{ matrix.arch }}", path: out}
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - run: cargo build --release --locked -p kanguro-cli
+      - uses: actions/download-artifact@v4
+        with: {name: linux-x86_64, path: linux}
+      - shell: bash
+        run: |
+          V=${GITHUB_REF_NAME#v}; mkdir out
+          choco install nsis -y --no-progress >/dev/null
+          cp target/release/kanguro.exe linux/kanguro-wsl-rootfs.tar.gz packaging/windows/
+          "/c/Program Files (x86)/NSIS/makensis.exe" -DVERSION="$V" packaging/windows/kanguro.nsi
+          mv packaging/windows/kanguro-setup.exe "out/kanguro-$V-windows-x86_64-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: out}
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: dist, merge-multiple: true}
+      - uses: anchore/sbom-action@v0
+        with: {path: ., format: spdx-json, output-file: "dist/kanguro-${{ github.ref_name }}.spdx.json", upload-artifact: false, upload-release-assets: false}
+      - run: cd dist && rm -f kanguro-wsl-rootfs.tar.gz && sha256sum * > SHA256SUMS
+      - uses: sigstore/cosign-installer@v3
+      - run: cd dist && cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with: {subject-path: "dist/*"}
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "Kanguro $GITHUB_REF_NAME" --notes-file CHANGELOG.md dist/*

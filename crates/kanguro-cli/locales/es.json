@@ -120,6 +120,7 @@
  "Remove images without a name that no container uses?": "¿Borrar las imágenes sin nombre que no usa ningún contenedor?",
  "Remove stopped containers, unused networks and images, and unused ANONYMOUS VOLUMES?": "¿Borrar contenedores parados, redes e imágenes sin uso y VOLÚMENES ANÓNIMOS sin uso?",
  "Remove stopped containers, unused networks and unused images? Volumes are kept.": "¿Borrar contenedores parados, redes e imágenes sin uso? Los volúmenes se conservan.",
+ "Remove the whole build cache?": "¿Borrar toda la caché de construcción?",
  "Remove {}?": "¿Borrar {}?",
  "Removed": "Borrado",
  "Removed the login for {}": "Sesión cerrada en {}",

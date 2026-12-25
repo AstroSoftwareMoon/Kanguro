@@ -1,0 +1,41 @@
+[package]
+name = "kanguro-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+tar = "0.4"
+kanguro-image = { path = "../crates/kanguro-image" }
+kanguro-net = { path = "../crates/kanguro-net" }
+kanguro-runtime = { path = "../crates/kanguro-runtime" }
+kanguro-build = { path = "../crates/kanguro-build" }
+kanguro-api = { path = "../crates/kanguro-api" }
+
+[[bin]]
+name = "dockerfile"
+path = "fuzz_targets/dockerfile.rs"
+test = false
+doc = false
+[[bin]]
+name = "manifest"
+path = "fuzz_targets/manifest.rs"
+test = false
+doc = false
+[[bin]]
+name = "layer"
+path = "fuzz_targets/layer.rs"
+test = false
+doc = false
+[[bin]]
+name = "api"
+path = "fuzz_targets/api.rs"
+test = false
+doc = false
+
+[workspace]

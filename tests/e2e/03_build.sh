@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dockerfile builds: stages, cache, secrets, mounts, ignore files, errors.
 . "$(dirname "$0")/lib.sh"
-purge; $K pull -q $ALPINE >/dev/null || exit 1
+purge; $K builder prune -f >/dev/null; $K pull -q $ALPINE >/dev/null || exit 1
 D=$(mktemp -d); cd "$D" || exit 1; b() { $K build -t t1 "$@" 2>&1; }
 
 echo "== basics and cache"

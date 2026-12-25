@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kanguro: a kangaroo with a bucket in its pouch">
+  <defs>
+    <clipPath id="b"><path d="M256 214c74 0 118 62 118 138 0 62-46 104-118 104s-118-42-118-104c0-76 44-138 118-138z"/></clipPath>
+  </defs>
+  <!-- tail -->
+  <path d="M344 420c40 24 92 22 112-14 14-26 4-54-18-60-16-4-28 8-24 22 4 12 16 12 14 24-4 18-40 20-72-6z" fill="#A9482B"/>
+  <!-- ears -->
+  <g>
+    <path d="M214 122C176 92 160 48 172 18c5-12 20-13 30-4 28 24 44 62 44 100z" fill="#C8603D"/>
+    <path d="M216 108c-22-22-34-50-29-74 20 18 34 44 37 70z" fill="#F3C9A8"/>
+    <path d="M298 122c38-30 54-74 42-104-5-12-20-13-30-4-28 24-44 62-44 100z" fill="#C8603D"/>
+    <path d="M296 108c22-22 34-50 29-74-20 18-34 44-37 70z" fill="#F3C9A8"/>
+  </g>
+  <!-- body -->
+  <path d="M256 214c74 0 118 62 118 138 0 62-46 104-118 104s-118-42-118-104c0-76 44-138 118-138z" fill="#C8603D"/>
+  <path d="M256 236c40 0 62 40 62 92H194c0-52 22-92 62-92z" fill="#FBEBD6"/>
+  <!-- bucket: handle, body, bands, rim -->
+  <path d="M206 306c0-66 100-66 100 0" fill="none" stroke="#5A2B1C" stroke-width="9" stroke-linecap="round"/>
+  <path d="M196 306h120l-16 100h-88z" fill="#FFF8EC" stroke="#5A2B1C" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M200 330h112" stroke="#E2A36F" stroke-width="10"/>
+  <rect x="186" y="296" width="140" height="20" rx="10" fill="#E2A36F" stroke="#5A2B1C" stroke-width="8"/>
+  <!-- pouch -->
+  <g clip-path="url(#b)">
+    <path d="M120 346c40 22 88 30 136 30s96-8 136-30v130H120z" fill="#B5512F"/>
+    <path d="M120 346c40 22 88 30 136 30s96-8 136-30" fill="none" stroke="#FBEBD6" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 15" transform="translate(0 15)"/>
+    <path d="M120 346c40 22 88 30 136 30s96-8 136-30" fill="none" stroke="#8C3A21" stroke-width="8"/>
+  </g>
+  <!-- arms -->
+  <path d="M160 268c-14 30-8 52 22 58" fill="none" stroke="#A9482B" stroke-width="28" stroke-linecap="round"/>
+  <path d="M352 268c14 30 8 52-22 58" fill="none" stroke="#A9482B" stroke-width="28" stroke-linecap="round"/>
+  <!-- feet -->
+  <path d="M118 470c0-22 24-38 56-38s58 16 58 38c0 16-12 22-26 22h-62c-16 0-26-8-26-22z" fill="#A9482B"/>
+  <path d="M280 470c0-22 26-38 58-38s56 16 56 38c0 14-10 22-26 22h-62c-14 0-26-6-26-22z" fill="#A9482B"/>
+  <!-- head -->
+  <path d="M256 84c50 0 82 30 82 70 0 26-14 42-30 60-14 16-28 34-52 34s-38-18-52-34c-16-18-30-34-30-60 0-40 32-70 82-70z" fill="#D06B46"/>
+  <path d="M256 158c26 0 42 20 42 44 0 26-18 42-42 42s-42-16-42-42c0-24 16-44 42-44z" fill="#FBEBD6"/>
+  <path d="M256 186c14 0 22 5 22 13s-10 17-22 17-22-9-22-17 8-13 22-13z" fill="#3B1D13"/>
+  <path d="M256 216v9m0 0c-5 8-15 8-20 2m20-2c5 8 15 8 20 2" fill="none" stroke="#3B1D13" stroke-width="5" stroke-linecap="round"/>
+  <g fill="#3B1D13"><circle cx="212" cy="152" r="11"/><circle cx="300" cy="152" r="11"/></g>
+  <g fill="#fff"><circle cx="216" cy="148" r="4"/><circle cx="304" cy="148" r="4"/></g>
+</svg>

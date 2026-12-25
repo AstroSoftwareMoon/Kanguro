@@ -87,6 +87,11 @@ enum Cmd {
         /// Containers or Compose projects (all by default)
         names: Vec<String>,
     },
+    /// Manage the build cache
+    Builder {
+        #[command(subcommand)]
+        cmd: build::BuilderCmd,
+    },
     /// Terminal dashboard
     Ui,
     /// Move everything from Docker to Kanguro, and back
@@ -251,6 +256,7 @@ fn dispatch(c: Cmd) -> Result<i32> {
         }
         Cmd::Ui => kanguro_tui::run(&open()?).map(|()| 0),
         Cmd::Switch(a) => switch::run(a),
+        Cmd::Builder { cmd } => build::builder(cmd),
         Cmd::Scan => scan::run(),
         Cmd::Pterodactyl { cmd } => scan::ptero(cmd),
         Cmd::Build(a) => build::run(a),
