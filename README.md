@@ -90,7 +90,7 @@ Compose, the API and anything moved from Docker keep Docker's behaviour. [Why](d
 | Docker API | most of it | the reference | most of it |
 | Compose | built in | official plugin | another program |
 | Rootless | ✅ | ✅ | ✅, more mature |
-| Swarm, plugins, BuildKit protocol | ❌ | ✅ | ❌ |
+| Swarm, plugins, built-in BuildKit | ❌ | ✅ | ❌ |
 | SELinux | ❌ not yet | ✅ | ✅ |
 | Years in production, audits, community | none yet | many | many |
 
@@ -99,7 +99,8 @@ Compose, the API and anything moved from Docker keep Docker's behaviour. [Why](d
 
 ## What it does not do
 - **Swarm**, third-party volume and network **plugins**, and image **signature** verification.
-- The **BuildKit protocol**: `docker build` against Kanguro needs `DOCKER_BUILDKIT=0`. `kanguro build` is complete.
+- **BuildKit is not built in.** `docker build` pointed at Kanguro starts its own BuildKit container and needs `--load`,
+  or use `DOCKER_BUILDKIT=0`. `kanguro build` needs nothing.
 - **SELinux** labels are accepted and ignored.
 - **cgroup v1** hosts can run containers but cannot change the limits of a running one.
 - **macOS** is an experimental client that nobody has tested on a Mac.

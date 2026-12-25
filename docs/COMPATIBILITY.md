@@ -13,7 +13,7 @@ says how. Tests that anybody can repeat are named; the rest were done by hand an
 | ✅ | Testcontainers (Node.js) | By hand: networks, aliases, wait strategies, copying files, its cleaner container |
 | ✅ | Portainer CE 2.45 | By hand: connecting, listing everything, deploying a stack |
 | ✅ | Dev Containers CLI, which VS Code uses | By hand: `up` with an image, `postCreateCommand`, `exec`. The editor itself was not tested |
-| ❌ | `docker build` with BuildKit, `docker buildx` | The BuildKit protocol is not implemented. `DOCKER_BUILDKIT=0 docker build` works, and so does `kanguro build` |
+| ⚠️ | `docker build` with BuildKit, `docker buildx`, `docker compose build` | By hand. Kanguro does not have BuildKit inside, so buildx starts its own BuildKit container and uses it. It works, but the image stays there unless you add `--load`. `DOCKER_BUILDKIT=0` and `kanguro build` need nothing |
 | ❌ | Swarm, plugins, `docker trust`, `docker scout` | Not planned |
 | ❌ | API over TCP | On purpose. Forward the socket with SSH |
 
@@ -21,7 +21,30 @@ Versions 1.24 to 1.51 of the API are accepted.
 
 ## Pterodactyl
 
-@@PTERO@@
+Wings was compiled from its current source code and **not modified**.
+
+**With the real Panel 1.15.3** (`tests/ptero/run.py`), in an emulated virtual machine with Ubuntu 24.04. The servers were
+created from the Panel **on Docker**, and then the whole machine was moved with `kanguro switch`, the Panel and its
+MariaDB included.
+
+| | | |
+|---|---|---|
+| ✅ | Moving the node | The Panel, its database and 4 servers. In a first attempt Wings took longer than the limit to answer, and everything went back to Docker by itself, as it should |
+| ✅ | Vanilla Minecraft 1.21.8, Node.js, Python | Start, stop, console, statistics, and answering on their ports |
+| ✅ | Restart, `kill`, limits changed while running, backup, restore, scheduled tasks | From the Panel |
+| ✅ | Power cut with servers on | The Panel and the database came back by themselves; Wings started again exactly the servers that were on. Docker started nothing |
+@@MORE@@
+
+**With a minimal Panel** that makes it repeatable (`tests/wings/run.py`, 36 checks): installer containers and their output, attached
+console, 20,000 lines at once without stopping the game, restarting Kanguro and Wings with servers on, out of memory
+reported as such, crash detection, full disk, backups, reinstallation, SFTP, three servers at once, deletion.
+
+| | |
+|---|---|
+| ❓ | Paper: **not tested**, its download site is blocked in the test network |
+| ❓ | A Steam egg: **not tested**, same reason |
+| ❓ | Transfer between two nodes: **not tested** |
+| ❓ | 20 servers for 24 hours: **not done** |
 
 ## Moving from Docker
 

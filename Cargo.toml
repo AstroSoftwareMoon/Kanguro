@@ -8,7 +8,6 @@ edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
 repository = "https://github.com/AstroSoftwareMoon/Kanguro"
-description = "Kanguro: a fast, light container engine. Your apps, in a pouch."
 
 [workspace.dependencies]
 kanguro-daemon = { path = "crates/kanguro-daemon", version = "0.1.0" }

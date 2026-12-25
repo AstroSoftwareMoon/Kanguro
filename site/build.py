@@ -46,7 +46,7 @@ def faq(body):
 
 shutil.rmtree(OUT, ignore_errors=True); OUT.mkdir(parents=True)
 shutil.copytree(HERE / "static", OUT / "static")
-for a in ("logo.svg", "icon.svg", "social.png", "switch.gif", "why.png", "ui.png", "scan.png"):
+for a in ("logo.svg", "icon.svg", "social.png", "switch.gif", "why.png", "why.es.png", "ui.png", "scan.png"):
     if (ROOT / "assets" / a).exists(): shutil.copy(ROOT / "assets" / a, OUT / "static" / a)
 today = datetime.date.today().isoformat(); urls = []
 for (l, k), p in pages.items():

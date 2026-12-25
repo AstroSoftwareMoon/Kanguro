@@ -1,5 +1,5 @@
 title: Pterodactyl sin Docker: usar Wings con Kanguro
-description: Cómo ejecutar Wings de Pterodactyl, sin modificarlo, con Kanguro en vez de Docker: un comando para pasar un nodo, qué se ha probado con el Panel real y cómo deshacerlo.
+description: Cómo ejecutar Wings de Pterodactyl, sin modificarlo, con Kanguro en vez de Docker: pasar un nodo con un comando, qué se ha probado y cómo deshacerlo.
 path: es/pterodactyl/
 ---
 <article class="guide">
@@ -19,7 +19,7 @@ sudo kanguro switch</pre>
 <div><h3>Límites que se aplican al momento</h3><p>La memoria, el procesador y el disco que cambies en el Panel llegan al servidor encendido.</p></div>
 </div>
 <h2>Qué se ha probado</h2>
-<p>Wings sin modificar, compilado de su código actual, con el Panel real en una máquina virtual: crear un servidor, instalarlo, arrancarlo, usar la consola, pararlo, matarlo, reiniciarlo, copias y restauración, tareas programadas, reinstalación, SFTP, quedarse sin memoria y detectar una caída. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Resultados y lo que falta</a>.</p>
+<p>Wings sin modificar, compilado de su código actual. Con el Panel real, en una máquina virtual: crear servidores de Minecraft, Node.js y Python sobre Docker, pasar el nodo, consola, límites cambiados en marcha, parar, matar, reiniciar, copia y restauración, tareas programadas y un corte de luz con servidores encendidos. Con un Panel mínimo que lo automatiza: SFTP, quedarse sin memoria, detectar caídas y 20.000 líneas de consola de golpe. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Resultados y lo que falta</a>.</p>
 <h2>Deshacerlo</h2>
 <pre>sudo kanguro switch rollback pterodactyl</pre>
 <h2>Preguntas</h2>

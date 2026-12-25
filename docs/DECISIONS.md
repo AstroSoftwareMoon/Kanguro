@@ -65,8 +65,8 @@ Clients see API 1.51 and can negotiate down to 1.24.
 
 ## 11. Builder
 A native builder: parallel stages, cache keyed by content, `RUN --mount` for cache, secret, bind
-and tmpfs. The BuildKit gRPC protocol is not implemented; `docker build` against Kanguro needs
-`DOCKER_BUILDKIT=0`. `kanguro build` does not need anything.
+and tmpfs. The BuildKit gRPC protocol is not implemented: `docker buildx` notices and starts its own
+BuildKit container, which works; `DOCKER_BUILDKIT=0` uses this builder through the API.
 
 ## 12. Refusing to start on a missing disk
 A bind mount whose disk is in `/etc/fstab` but not mounted, or that was a mount point the last

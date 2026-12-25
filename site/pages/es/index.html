@@ -27,7 +27,7 @@ path: es/
 <div><h3>Te dice qué ha pasado</h3><p><code>kanguro why web</code> explica en lenguaje claro por qué falló un contenedor y cómo arreglarlo. En español, si tu sistema está en español.</p></div>
 <div><h3>Cuida tus discos</h3><p>Si el disco de tu biblioteca no está montado, el servicio espera en vez de llenar una carpeta vacía.</p></div>
 </div>
-<figure><img class="shot" src="{{static why.png}}" alt="Terminal: kanguro why explica que un contenedor se quedó sin memoria y cómo subir su límite" width="1000" height="420" loading="lazy"><figcaption><code>kanguro why</code></figcaption></figure>
+<figure><img class="shot" src="{{static why.es.png}}" alt="Terminal: kanguro why explica que un contenedor se quedó sin memoria y cómo subir su límite" width="1000" height="420" loading="lazy"><figcaption><code>kanguro why</code></figcaption></figure>
 </section>
 
 <section id="instalar">
@@ -49,7 +49,7 @@ kanguro run -d --name web -p 8080:80 nginx     <span class="c"># http://127.0.0.
 <tr><th scope="row">Órdenes básicas sin demonio</th><td><b>Sí</b></td><td>No</td><td><b>Sí</b></td></tr>
 <tr><th scope="row">API de Docker</th><td>Casi toda</td><td><b>Referencia</b></td><td>Casi toda</td></tr>
 <tr><th scope="row">Compose</th><td>Incluido</td><td>Complemento oficial</td><td>Con otro programa</td></tr>
-<tr><th scope="row">Swarm, complementos, protocolo BuildKit</th><td>No</td><td><b>Sí</b></td><td>No</td></tr>
+<tr><th scope="row">Swarm, complementos, BuildKit incorporado</th><td>No</td><td><b>Sí</b></td><td>No</td></tr>
 <tr><th scope="row">Puertos publicados con <code>run -p</code></th><td>Solo esta máquina, salvo que lo pidas</td><td>Todas las direcciones</td><td>Todas las direcciones</td></tr>
 <tr><th scope="row">Años en producción, auditorías</th><td>Todavía ninguno</td><td><b>Muchos</b></td><td><b>Muchos</b></td></tr>
 </tbody></table></div>
@@ -70,7 +70,7 @@ kanguro run -d --name web -p 8080:80 nginx     <span class="c"># http://127.0.0.
 <h2>Antes de confiarle nada importante</h2>
 <div class="warn">
 <p>Kanguro es nuevo y no ha pasado una auditoría. Pruébalo con algo que puedas permitirte parar y ten copias de seguridad, como con cualquier motor. No lo uses para contener código hostil ni para vender hosting a terceros.</p>
-<p>Todavía no tiene: Swarm, complementos de volúmenes y redes, etiquetas SELinux, verificación de firmas ni el protocolo de BuildKit. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Todo lo que se ha probado y lo que no</a>.</p>
+<p>Todavía no tiene: Swarm, complementos de volúmenes y redes, etiquetas SELinux, verificación de firmas ni BuildKit incorporado. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Todo lo que se ha probado y lo que no</a>.</p>
 </div>
 </section>
 

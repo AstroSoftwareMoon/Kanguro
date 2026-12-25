@@ -49,7 +49,7 @@ kanguro run -d --name web -p 8080:80 nginx     <span class="c"># http://127.0.0.
 <tr><th scope="row">Basic commands without a daemon</th><td><b>Yes</b></td><td>No</td><td><b>Yes</b></td></tr>
 <tr><th scope="row">Docker API</th><td>Most of it</td><td><b>Reference</b></td><td>Most of it</td></tr>
 <tr><th scope="row">Compose</th><td>Built in</td><td>Official plugin</td><td>Through another program</td></tr>
-<tr><th scope="row">Swarm, plugins, BuildKit protocol</th><td>No</td><td><b>Yes</b></td><td>No</td></tr>
+<tr><th scope="row">Swarm, plugins, built-in BuildKit</th><td>No</td><td><b>Yes</b></td><td>No</td></tr>
 <tr><th scope="row">Published ports of <code>run -p</code></th><td>This machine only, unless you ask</td><td>Every address</td><td>Every address</td></tr>
 <tr><th scope="row">Years in production, security audits</th><td>None yet</td><td><b>Many</b></td><td><b>Many</b></td></tr>
 </tbody></table></div>
@@ -70,7 +70,7 @@ kanguro run -d --name web -p 8080:80 nginx     <span class="c"># http://127.0.0.
 <h2>Before you rely on it</h2>
 <div class="warn">
 <p>Kanguro is new and has not been audited. Try it with something you can afford to stop, and keep backups, as with any engine. Do not use it to contain hostile code or to sell hosting to third parties.</p>
-<p>Not there yet: Swarm, volume and network plugins, SELinux labels, signature verification and the BuildKit protocol. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Everything that was tested, and what was not</a>.</p>
+<p>Not there yet: Swarm, volume and network plugins, SELinux labels, signature verification and a built-in BuildKit. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Everything that was tested, and what was not</a>.</p>
 </div>
 </section>
 

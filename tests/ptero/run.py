@@ -192,9 +192,19 @@ def test(k):
     write(k, "marker.txt", "new"); power(k, "kill"); check("kill", until(lambda: state(k) == "offline", 30), state(k))
     cli("POST", f"/servers/{sid(k)}/backups/{b}/restore", {"truncate": True})
     check("restore a backup", until(lambda: app("GET", f"/servers/{srv(k)['id']}")["attributes"]["status"] is None and not os.path.exists(f"/var/lib/pterodactyl/volumes/{srv(k)['uuid']}/marker.txt"), 90, 2))
-    cli("POST", f"/servers/{sid(k)}/settings/reinstall", {}); time.sleep(3)
-    check("reinstall", until(lambda: app("GET", f"/servers/{srv(k)['id']}")["attributes"]["status"] is None, 150, 2), app("GET", f"/servers/{srv(k)['id']}")["attributes"]["status"])
+    reinstall(k)
     start(k, "starts after reinstalling")
+
+def geyser(k="fabric"):
+    """Mods from /root/mods, and a second port of the Panel for Bedrock (UDP)."""
+    u = f"/var/lib/pterodactyl/volumes/{srv(k)['uuid']}"
+    sh(f"mkdir -p {u}/mods && cp /root/mods/*.jar {u}/mods/ && chown -R pterodactyl:pterodactyl {u}/mods")
+    app("PATCH", f"/servers/{srv(k)['id']}/build", {"allocation": S["ports"]["25566"], "memory": 1800, "swap": 0, "disk": 3000, "io": 500, "cpu": 0, "add_allocations": [S["ports"]["19132"]], "feature_limits": {"databases": 0, "backups": 5, "allocations": 2}})
+    check("second port assigned from the Panel", len(app("GET", f"/servers/{srv(k)['id']}?include=allocations")["attributes"]["relationships"]["allocations"]["data"]) == 2)
+
+def reinstall(k):
+    cli("POST", f"/servers/{sid(k)}/settings/reinstall", {}); time.sleep(3)
+    check(f"{k}: reinstalled from the Panel", until(lambda: app("GET", f"/servers/{srv(k)['id']}")["attributes"]["status"] is None, 150, 2))
 
 def sync():
     S["servers"] = {}
@@ -215,7 +225,7 @@ elif c == "logs": print(logs(a[0]))
 elif c == "check":
     for k in a or S["servers"]:
         check(f"{k}: running and answering", until(lambda: state(k) in ("running", "starting") and answers(k), 250, 2), state(k))
-elif c in ("create", "files", "test", "start", "delete", "power", "cmd"):
+elif c in ("create", "files", "test", "start", "delete", "power", "cmd", "geyser", "reinstall"):
     if c in ("power", "cmd"): globals()[c](*a)
     else:
         for k in a: globals()[c](k)
