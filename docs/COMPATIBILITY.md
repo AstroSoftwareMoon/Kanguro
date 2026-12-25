@@ -109,7 +109,7 @@ health checks, replicas, secrets, configs, `watch`, `config`. Not supported: `de
 | ✅ | Ubuntu 22.04, x86-64 | Every end-to-end suite, and moving the machine's Docker and back, on GitHub's runners. Containers, networks and security also with its original kernel, 5.15, on the official cloud image (`tests/vm/stock.sh`) |
 | ❓ | Debian 12 and 13, Linux Mint 21 and 22 | The release binary starts on Debian's system libraries. **Not tested as a host**. Mint is based on the Ubuntu versions above |
 | ✅ | Ubuntu 24.04, ARM64 | All the end-to-end suites, and moving the Docker of the machine and back, on GitHub's runners |
-| ⚠️ | Windows | `kanguro.exe` compiles and passes its tests on a real Windows machine in continuous integration, with a simulated WSL. The Linux side was tested in a container. **Nobody has started a container from Windows yet** |
+| ⚠️ | Windows | On a real Windows machine in continuous integration, `kanguro.exe` passes its tests with a simulated WSL, and the installer installs it, runs it and removes it. The Linux side was tested in a container. **Nobody has started a container from Windows yet** |
 | ❓ | macOS | experimental, compiles, **nobody has run it** |
 
 ## Installing
