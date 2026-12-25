@@ -62,11 +62,14 @@ mod tests {
     fn every_message_is_translated() {
         let m: std::collections::BTreeMap<String, String> = serde_json::from_str(include_str!("../locales/es.json")).unwrap();
         let mut missing = Vec::new();
-        for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().flatten() {
+        let dirs = ["/src", "/../kanguro-migrate/src"].map(|d| format!("{}{d}", env!("CARGO_MANIFEST_DIR")));
+        for f in dirs.iter().flat_map(|d| std::fs::read_dir(d).unwrap().flatten()) {
             if f.file_name() == "i18n.rs" {
                 continue;
             }
             let s = std::fs::read_to_string(f.path()).unwrap();
+            // Long calls are split in lines by rustfmt.
+            let s = s.replace("msg!(", "tr!(").split("tr!(").map(str::trim_start).collect::<Vec<_>>().join("tr!(");
             for part in s.split("tr!(\"").skip(1) {
                 let end = part.char_indices().find(|(i, c)| *c == '"' && !part[..*i].ends_with('\\')).unwrap().0;
                 let k: String = serde_json::from_str(&format!("\"{}\"", &part[..end])).unwrap();

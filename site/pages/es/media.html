@@ -1,0 +1,41 @@
+title: Jellyfin, aMule y Sonarr en contenedores: puertos, VPN, GPU
+description: Ejemplos de Compose y consejos para un servidor multimedia en casa con Kanguro: Jellyfin con aceleración, aMule con ID alta, enlaces duros y una VPN sin fugas.
+path: es/servidor-multimedia/
+---
+<article class="guide">
+<h1>Un servidor multimedia que se porta bien</h1>
+<p>Jellyfin, aMule, qBittorrent y Sonarr se montaron en Docker con sus imágenes reales, pasaron a Kanguro, se comprobaron y volvieron. Usuarios, biblioteca, progreso de reproducción, identidad de aMule y descargas a medias seguían ahí.</p>
+<h2>Jellyfin</h2>
+<pre>services:
+  jellyfin:
+    image: jellyfin/jellyfin
+    user: "1000:1000"
+    ports: ["8096:8096", "7359:7359/udp"]
+    volumes: ["config:/config", "cache:/cache", "/srv/media:/media:ro"]
+    devices: ["/dev/dri:/dev/dri"]      <span class="c"># gráficos Intel y AMD</span>
+    restart: unless-stopped
+volumes: {config: , cache: }</pre>
+<p>Para que los televisores lo encuentren solos, usa <code>network_mode: host</code>: su búsqueda no atraviesa una red de contenedores. Con NVIDIA, usa <code>--gpus all</code> después de generar el archivo CDI; si falta, Kanguro te dice cómo crearlo en vez de usar el procesador en silencio.</p>
+<h2>aMule: ID alta y Kad abierto</h2>
+<pre>services:
+  amule:
+    image: ngosang/amule
+    ports:
+      - "4662:4662"                   <span class="c"># eD2k</span>
+      - "4665:4665/udp"
+      - "4672:4672/udp"               <span class="c"># Kad</span>
+      - "127.0.0.1:4711:4711"         <span class="c"># web, solo desde esta máquina</span>
+    volumes: ["config:/home/amule/.aMule", "/srv/downloads:/incoming"]</pre>
+<p>Los tres primeros tienen que estar abiertos también en tu router, con el mismo número dentro y fuera. La interfaz web no: déjala en 127.0.0.1.</p>
+<h2>Descargas y biblioteca sin duplicados</h2>
+<p>Sonarr y Radarr pueden enlazar un archivo en vez de copiarlo, pero solo dentro de un mismo montaje. Monta una sola vez la carpeta común, <code>/srv/data:/data</code>, con las descargas y la biblioteca dentro.</p>
+<h2>Una VPN sin fugas</h2>
+<p>Con <code>network_mode: service:vpn</code>, el programa de descargas no tiene red propia. Si la VPN cae, su tráfico se para; no sale por tu dirección real. Cuando la VPN vuelve, él también.</p>
+<h2>Cuando falta el disco</h2>
+<p>Un disco externo que no se monta deja una carpeta vacía. Muchos motores arrancan el servicio igualmente: llena el disco del sistema, y Jellyfin cree que has borrado la biblioteca. Kanguro no lo arranca, te dice por qué y lo arranca cuando el disco aparece.</p>
+<h2>Preguntas</h2>
+<details><summary>¿Por qué Jellyfin no ve los archivos nuevos de mi NAS?</summary><p>Los discos de red no avisan de los cambios, con ningún motor de contenedores. Programa un escaneo de la biblioteca en Jellyfin. En discos locales los ve solo.</p></details>
+<details><summary>¿Funcionan las imágenes de LinuxServer?</summary><p>Sí, con <code>PUID</code>, <code>PGID</code>, <code>UMASK</code> y <code>TZ</code> como siempre.</p></details>
+<details><summary>¿Se ha probado la transcodificación por hardware?</summary><p>No. Las máquinas de prueba no tienen tarjeta gráfica; se probó la transcodificación por software. Comprueba la tuya como explica la guía.</p></details>
+<p><a href="{{repo}}/blob/main/docs/MEDIA.md">La guía completa</a> (en inglés).</p>
+</article>

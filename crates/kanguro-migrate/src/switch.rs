@@ -14,10 +14,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+/// A message for people: the English text is the key of its translation.
+pub struct Msg {
+    pub key: &'static str,
+    pub args: Vec<String>,
+}
+impl std::fmt::Display for Msg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut a = self.args.iter();
+        for (n, p) in self.key.split("{}").enumerate() {
+            if n > 0 {
+                f.write_str(a.next().map(String::as_str).unwrap_or_default())?;
+            }
+            f.write_str(p)?;
+        }
+        Ok(())
+    }
+}
+macro_rules! msg {
+    ($k:literal $(, $a:expr)* $(,)?) => { $crate::switch::Msg { key: $k, args: vec![$($a.to_string()),*] } };
+}
+pub(crate) use msg;
+
 pub trait Ui: Send + Sync {
-    fn info(&self, m: &str);
-    fn warn(&self, m: &str);
-    fn done(&self, m: &str);
+    fn info(&self, m: Msg);
+    fn warn(&self, m: Msg);
+    fn done(&self, m: Msg);
     /// Bytes copied so far for the current task.
     fn bytes(&self, _task: &str, _done: u64, _total: u64) {}
 }
@@ -157,7 +179,7 @@ pub fn run(e: &Engine, d: &Docker, plan: &Plan, o: &Options, ui: &dyn Ui) -> Res
         match prepare(e, d, plan, &mut j, g, ui) {
             Ok(()) => ready.push(g),
             Err(x) => {
-                ui.warn(&format!("{}: {x}. It stays in Docker, untouched", g.name));
+                ui.warn(msg!("{}: {}. It stays in Docker, untouched", g.name, x));
                 let en = j.entry(&g.name);
                 (en.phase, en.error) = (Phase::Returned, Some(x.to_string()));
                 j.save(e)?;
@@ -168,11 +190,11 @@ pub fn run(e: &Engine, d: &Docker, plan: &Plan, o: &Options, ui: &dyn Ui) -> Res
     for g in ready {
         match move_group(e, d, plan, &mut j, g, o, ui) {
             Ok(ms) => {
-                ui.done(&format!("{} moved ({}.{} s without service)", g.name, ms / 1000, ms % 1000 / 100));
+                ui.done(msg!("{} moved ({} s without service)", g.name, format!("{}.{}", ms / 1000, ms % 1000 / 100)));
                 out.moved.push((g.name.clone(), ms));
             }
             Err(x) => {
-                ui.warn(&format!("{}: {x}. Returning it to Docker", g.name));
+                ui.warn(msg!("{}: {}. Returning it to Docker", g.name, x));
                 give_back(e, d, &mut j, &g.name, Phase::Returned, Some(x.to_string()), ui)?;
                 out.failed.push((g.name.clone(), x.to_string()));
             }
@@ -182,7 +204,7 @@ pub fn run(e: &Engine, d: &Docker, plan: &Plan, o: &Options, ui: &dyn Ui) -> Res
         match crate::wings::to_kanguro(e, d, plan, &mut j, w, ui) {
             Ok(ms) => out.moved.push(("pterodactyl".into(), ms)),
             Err(x) => {
-                ui.warn(&format!("Pterodactyl: {x}. Wings goes back to Docker"));
+                ui.warn(msg!("Pterodactyl: {}. Wings goes back to Docker", x));
                 crate::wings::to_docker(e, &mut j, Phase::Returned, ui)?;
                 if let Some(w) = &mut j.wings {
                     w.error = Some(x.to_string());
@@ -197,6 +219,11 @@ pub fn run(e: &Engine, d: &Docker, plan: &Plan, o: &Options, ui: &dyn Ui) -> Res
 }
 
 /// Images, networks and a first copy of the volumes.
+/// Anonymous volumes have names of 64 characters.
+fn short_volume(n: &str) -> String {
+    if n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit()) { n[..12].into() } else { n.into() }
+}
+
 fn prepare(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, g: &Group, ui: &dyn Ui) -> Result<()> {
     for i in &g.items {
         image(e, d, i, ui)?;
@@ -209,11 +236,12 @@ fn prepare(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, g: &Group, ui: 
             continue; // cloning is instantaneous: one consistent pass is enough
         }
         let t0 = SystemTime::now();
-        ui.info(&format!("Copying volume {} while Docker keeps running", v.name));
+        let shown = short_volume(&v.name);
+        ui.info(msg!("Copying volume {} while Docker keeps running", shown));
         let done = std::sync::atomic::AtomicU64::new(0);
         mirror(Path::new(&v.path), &e.volumes.data(&v.name), None, &|n| {
             let x = done.fetch_add(n, std::sync::atomic::Ordering::Relaxed) + n;
-            ui.bytes(&v.name, x, v.bytes);
+            ui.bytes(&shown, x, v.bytes);
         })
         .map_err(|x| x.ctx(format!("volume {}", v.name)))?;
         j.copied_at.insert(v.name.clone(), t0.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
@@ -238,7 +266,7 @@ pub(crate) fn image(e: &Engine, d: &Docker, i: &Item, ui: &dyn Ui) -> Result<Str
     {
         return Ok(id.clone());
     }
-    ui.info(&format!("Taking image {} from Docker", i.image));
+    ui.info(msg!("Taking image {} from Docker", i.image));
     let meta = d.get(&format!("/images/{}/json", kanguro_image::registry::urlenc(&i.image_id)))?;
     let imgs =
         kanguro_image::archive::load(&e.store, d.save_image(&i.image_id)?, &NoProgress).map_err(|x| x.ctx(format!("image {}", i.image)))?;
@@ -456,7 +484,7 @@ fn move_group(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, g: &Group, o
     let order = start_order(&raw, &g.items);
     j.entry(&g.name).phase = Phase::Moving;
     j.save(e)?;
-    ui.info(&format!("Moving {}", g.name));
+    ui.info(msg!("Moving {}", g.name));
 
     // 1. Docker will not start them again, whatever happens from here on.
     for i in &order {
@@ -638,11 +666,11 @@ fn writable_layer(e: &Engine, d: &Docker, v: &Value, id: &str, name: &str, ui: &
     let worth: Vec<_> = real.iter().filter(|x| !passing(&x.1)).collect();
     let shown: Vec<&str> = worth.iter().take(3).map(|x| x.1.as_str()).collect();
     if !worth.is_empty() {
-        ui.warn(&format!(
-            "{name} has files changed inside the container: {}: {}{}. They are kept, but a recreated container would lose them: use a volume",
+        ui.warn(msg!(
+            "{}: {} files changed inside the container ({}). They are kept, but a recreated container would lose them: use a volume",
+            name,
             worth.len(),
-            shown.join(", "),
-            if worth.len() > 3 { "..." } else { "" }
+            format!("{}{}", shown.join(", "), if worth.len() > 3 { "..." } else { "" })
         ));
     }
     // Same on-disk format when Docker uses overlay2 directly.
@@ -727,22 +755,25 @@ fn compose_files(e: &Engine, g: &Group, raw: &BTreeMap<String, Value>, ids: &BTr
                 Ok(())
             });
             if let Err(x) = r {
-                ui.warn(&format!(
-                    "project {p}: its Compose file could not be read ({x}). The containers work; the next `compose up` may recreate them"
+                ui.warn(msg!(
+                    "project {}: its Compose file could not be read ({}). The containers work; the next `compose up` may recreate them",
+                    p,
+                    x
                 ));
             }
             continue;
         }
         match write_compose(e, p, &items, raw) {
             Ok(f) => {
-                let m = format!(
-                    "the Compose files of {p} no longer exist: an equivalent one was written to {}. Variables are inside it, so it is only readable by root",
+                let m = msg!(
+                    "the Compose files of {} no longer exist: an equivalent one was written to {}. Variables are inside it, so it is only readable by root",
+                    p,
                     f.display()
                 );
-                ui.warn(&m);
-                j.notes.push(m);
+                j.notes.push(m.to_string());
+                ui.warn(m);
             }
-            Err(x) => ui.warn(&format!("project {p}: could not write an equivalent Compose file: {x}")),
+            Err(x) => ui.warn(msg!("project {}: could not write an equivalent Compose file: {}", p, x)),
         }
     }
 }
@@ -883,7 +914,7 @@ fn give_back(e: &Engine, d: &Docker, j: &mut Journal, name: &str, phase: Phase, 
         if i.running
             && let Err(x) = d.start(&i.id)
         {
-            ui.warn(&format!("Docker could not start {}: {x}", i.name));
+            ui.warn(msg!("Docker could not start {}: {}", i.name, x));
             first.get_or_insert(x);
         }
         d.set_restart(&i.id, &i.restart)?;
@@ -894,7 +925,7 @@ fn give_back(e: &Engine, d: &Docker, j: &mut Journal, name: &str, phase: Phase, 
     j.save(e)?;
     match first {
         None => {
-            ui.done(&format!("{name} is running in Docker again"));
+            ui.done(msg!("{} is running in Docker again", name));
             Ok(())
         }
         Some(x) => Err(x.ctx(format!("{name} was returned to Docker, but not everything started"))),
@@ -905,11 +936,11 @@ fn give_back(e: &Engine, d: &Docker, j: &mut Journal, name: &str, phase: Phase, 
 fn settle(e: &Engine, d: &Docker, j: &mut Journal, ui: &dyn Ui) -> Result<()> {
     let half: Vec<String> = j.entries.iter().filter(|x| x.phase == Phase::Moving).map(|x| x.group.name.clone()).collect();
     for n in half {
-        ui.warn(&format!("the previous switch was interrupted while moving {n}: returning it to Docker first"));
+        ui.warn(msg!("the previous switch was interrupted while moving {}: returning it to Docker first", n));
         give_back(e, d, j, &n, Phase::Returned, Some("interrupted".into()), ui)?;
     }
     if j.wings.as_ref().is_some_and(|w| w.phase == Phase::Moving) {
-        ui.warn("the previous switch was interrupted while moving Pterodactyl: returning it to Docker first");
+        ui.warn(msg!("the previous switch was interrupted while moving {}: returning it to Docker first", "Pterodactyl"));
         crate::wings::to_docker(e, j, Phase::Returned, ui)?;
     }
     Ok(())
@@ -917,13 +948,13 @@ fn settle(e: &Engine, d: &Docker, j: &mut Journal, ui: &dyn Ui) -> Result<()> {
 
 struct LogUi;
 impl Ui for LogUi {
-    fn info(&self, m: &str) {
+    fn info(&self, m: Msg) {
         tracing::info!("{m}");
     }
-    fn warn(&self, m: &str) {
+    fn warn(&self, m: Msg) {
         tracing::warn!("{m}");
     }
-    fn done(&self, m: &str) {
+    fn done(&self, m: Msg) {
         tracing::info!("{m}");
     }
 }
@@ -1023,7 +1054,7 @@ pub fn rollback(e: &Engine, only: &[String], data: bool, ui: &dyn Ui) -> Result<
     }
     for x in list {
         let n = x.group.name.clone();
-        ui.info(&format!("Returning {n} to Docker"));
+        ui.info(msg!("Returning {} to Docker", n));
         let t0 = Instant::now();
         let r = (|| {
             // Stop here in reverse order; databases get time to flush.
@@ -1044,7 +1075,7 @@ pub fn rollback(e: &Engine, only: &[String], data: bool, ui: &dyn Ui) -> Result<
                         continue;
                     }
                     let keep = dir(e).join("docker-volumes-before-rollback").join(v);
-                    ui.info(&format!("Saving Docker's version of volume {v} in {}", keep.display()));
+                    ui.info(msg!("Saving Docker's version of volume {} in {}", short_volume(v), keep.display()));
                     mirror(theirs, &keep, None, &|_| {})?;
                     mirror(&ours, theirs, None, &|_| {})?;
                 }
@@ -1054,7 +1085,7 @@ pub fn rollback(e: &Engine, only: &[String], data: bool, ui: &dyn Ui) -> Result<
         match r {
             Ok(()) => out.moved.push((n, t0.elapsed().as_millis() as u64)),
             Err(y) => {
-                ui.warn(&format!("{n}: {y}"));
+                ui.warn(msg!("{}: {}", n, y));
                 out.failed.push((n, y.to_string()));
             }
         }
@@ -1110,9 +1141,9 @@ pub fn cleanup(e: &Engine, list: &[(String, String, String)], ui: &dyn Ui) -> Re
     let d = Journal::load(e).ok_or_else(|| Error::NotFound("no journal".into()))?.docker();
     for (what, id, name) in list {
         match d.delete(what, id) {
-            Ok(()) => ui.done(&format!("Docker {} {name} deleted", what.trim_end_matches('s'))),
+            Ok(()) => ui.done(msg!("Deleted from Docker: {}", name)),
             Err(Error::NotFound(_)) => {}
-            Err(x) => ui.warn(&format!("{name}: {x}")),
+            Err(x) => ui.warn(msg!("{}: {}", name, x)),
         }
     }
     let mut j = Journal::load(e).ok_or_else(|| Error::NotFound("no journal".into()))?;

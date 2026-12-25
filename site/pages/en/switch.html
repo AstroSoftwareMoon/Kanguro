@@ -1,0 +1,35 @@
+title: Migrate from Docker without losing data, with a way back
+description: What kanguro switch does step by step: containers, volumes, databases and Compose projects moved from Docker, checked one by one, and how to undo it.
+path: switch-from-docker/
+---
+<article class="guide">
+<h1>Move from Docker, and back if you want</h1>
+<p>Changing container engine by hand means recreating every container with the same options, copying volumes with the right owners and hoping that nothing was forgotten. <code>kanguro switch</code> does it for you and checks the result.</p>
+<pre>kanguro switch --dry-run        <span class="c"># shows the plan, changes nothing</span>
+sudo kanguro switch             <span class="c"># asks once, then does everything</span>
+sudo kanguro switch rollback    <span class="c"># everything back to Docker</span></pre>
+<figure><img class="shot" src="{{static switch.gif}}" alt="Terminal recording of kanguro switch" width="1000" height="620"></figure>
+<h2>What happens, in order</h2>
+<ol class="hop">
+<li><h3>It looks</h3><p>Containers, images, volumes, networks, Compose projects and Pterodactyl. You see what moves, what does not and why, the space needed and how long each service will be stopped.</p></li>
+<li><h3>It prepares, with Docker still running</h3><p>Images are taken from Docker, not downloaded again. Volumes get a first copy.</p></li>
+<li><h3>It moves one group at a time</h3><p>Containers that share data or a network go together. The service is stopped cleanly, only what changed is copied, and it starts in Kanguro.</p></li>
+<li><h3>It checks</h3><p>The service must listen on the same ports as before and pass its health check. If it does not, it goes back to Docker by itself and the others continue.</p></li>
+<li><h3>It tells you</h3><p>What moved, what did not and why. Passwords never appear on screen, in logs or in the report.</p></li>
+</ol>
+<h2>What is kept</h2>
+<p>Name, exact image, variables, labels, ports, networks and fixed addresses, volumes, user, limits, devices, permissions, health check and restart policy. Changes made inside the container are kept too, with a warning, because the next update would lose them.</p>
+<p>Folders mounted from the host are used where they are.</p>
+<h2>Databases</h2>
+<p>A database copied while it runs is a damaged database. Kanguro makes a first copy with it running only to save time; then it stops it, waits for it to close its files, and copies the difference. That second copy is the one that counts.</p>
+<h2>If the power goes out half-way</h2>
+<p>Every step is written down before it is done, and Docker's automatic restart of the service is turned off before stopping it. After a reboot each service exists in one place, never in both. Run <code>kanguro switch</code> again and it continues. This was tested by cutting the power of a virtual machine in the middle of a copy.</p>
+<h2>What stays in Docker</h2>
+<ul><li>Containers started with <code>--rm</code>: Docker deletes them when they stop, and there would be no way back.</li><li>Swarm services.</li><li>Volumes that use third-party drivers.</li></ul>
+<h2>Questions</h2>
+<details><summary>How long is each service stopped?</summary><p>The time it takes to close, copy what changed in the last minutes and start. In the tests Jellyfin was stopped for about half a second and a LinuxServer image for about four. With Btrfs or XFS volumes are cloned at once.</p></details>
+<details><summary>Can I move only some services?</summary><p>Yes: <code>kanguro switch --only jellyfin,amule</code> or <code>--exclude</code>. Whatever shares data with them goes along.</p></details>
+<details><summary>How do I go back with the new data?</summary><p><code>kanguro switch rollback --with-data</code> takes to Docker the data created in the meantime, after saving Docker's version.</p></details>
+<details><summary>When can I delete Docker's copy?</summary><p>When you decide. <code>kanguro switch cleanup</code> refuses until seven days have passed without failures, and asks again.</p></details>
+<p><a href="{{repo}}/blob/main/docs/SWITCH.md">The complete guide, with every option</a>.</p>
+</article>

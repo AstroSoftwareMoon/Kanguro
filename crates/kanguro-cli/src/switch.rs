@@ -1,7 +1,7 @@
 //! `kanguro switch`.
 
 use crate::{open, term};
-use kanguro_migrate::switch::{Journal, Phase};
+use kanguro_migrate::switch::{Journal, Msg, Phase};
 use kanguro_migrate::{Docker, Options, Outcome, Plan, Ui, cleanup, cleanup_check, examine, rollback, rollback_check};
 use kanguro_runtime::{Error, Result};
 use serde_json::json;
@@ -61,18 +61,22 @@ impl Term {
         }
     }
 }
+fn say(m: &Msg) -> String {
+    crate::i18n::tf(m.key, &m.args.iter().map(|a| a as &dyn std::fmt::Display).collect::<Vec<_>>())
+}
+
 impl Ui for Term {
-    fn info(&self, m: &str) {
+    fn info(&self, m: Msg) {
         self.clear();
-        eprintln!("{} {m}", term::brand("•"));
+        eprintln!("{} {}", term::brand("•"), say(&m));
     }
-    fn warn(&self, m: &str) {
+    fn warn(&self, m: Msg) {
         self.clear();
-        term::warn(m);
+        term::warn(say(&m));
     }
-    fn done(&self, m: &str) {
+    fn done(&self, m: Msg) {
         self.clear();
-        eprintln!("{} {m}", term::green("✔"));
+        eprintln!("{} {}", term::green("✔"), say(&m));
     }
     fn bytes(&self, task: &str, done: u64, total: u64) {
         if std::io::stderr().is_terminal() && total > 0 {
@@ -300,7 +304,11 @@ fn finish(o: Outcome, back: bool) -> Result<i32> {
     if back {
         term::ok(tr!("{} services are in Docker again", o.moved.len()));
     } else {
-        term::ok(tr!("{} services moved, {} stayed in Docker", o.moved.len(), o.failed.len()));
+        if o.failed.is_empty() {
+            term::ok(tr!("Services moved: {}", o.moved.len()));
+        } else {
+            term::ok(tr!("{} services moved, {} stayed in Docker", o.moved.len(), o.failed.len()));
+        }
         if !o.moved.is_empty() {
             term::note(tr!(
                 "Your Docker data is intact. To go back: kanguro switch rollback. Full report: {}",

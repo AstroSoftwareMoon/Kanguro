@@ -1,0 +1,84 @@
+title: Kanguro: a Docker alternative you can switch to, and back
+description: Free container engine in Rust for Linux and Windows. Moves your Docker containers, volumes and Compose projects with one command, and can undo it.
+path: /
+---
+<div class="hero">
+<div>
+<h1>Your apps, in a pouch.</h1>
+<p class="lead">Kanguro runs your containers instead of Docker. It moves everything you have with one command, checks that it works, and can take it all back.</p>
+<div class="actions"><a class="btn" href="#install">Install</a><a class="btn alt" href="{{page switch}}">How the move works</a></div>
+</div>
+<img src="{{static logo.svg}}" alt="A terracotta kangaroo with a bucket in its pouch" width="400" height="400">
+</div>
+<div class="ground"></div>
+
+<section>
+<h2>One command to leave Docker</h2>
+<p>A real recording: a database, a web server and a media server moving from Docker to Kanguro.</p>
+<figure><img class="shot" src="{{static switch.gif}}" alt="Terminal: kanguro switch lists the services, asks once, moves each one and reports how long it was stopped" width="1000" height="620" loading="lazy"><figcaption>Docker's own data is only read. <code>kanguro switch rollback</code> undoes it.</figcaption></figure>
+</section>
+
+<section>
+<h2>What it is</h2>
+<p>A program that downloads container images, runs them isolated from the rest of your system, connects them, stores their data and starts them again when the machine boots. The commands are the ones you know: <code>run</code>, <code>ps</code>, <code>logs</code>, <code>exec</code>, <code>build</code>, <code>compose up</code>.</p>
+<div class="two">
+<div><h3>Works with what you have</h3><p>Reads your <code>compose.yaml</code> and your Dockerfiles, and speaks Docker's API, so tools made for Docker can use it. Pterodactyl's Wings runs on it without changes.</p></div>
+<div><h3>Your services do not depend on a daemon</h3><p>Each container has its own small supervisor. Update or restart Kanguro and nothing stops, not even an open console.</p></div>
+<div><h3>Says what is wrong</h3><p><code>kanguro why web</code> explains in plain words why a container failed and what to do about it.</p></div>
+<div><h3>Careful with your disks</h3><p>If the disk with your library is not mounted, the service waits instead of filling an empty folder.</p></div>
+</div>
+<figure><img class="shot" src="{{static why.png}}" alt="Terminal: kanguro why explains that a container ran out of memory and how to raise its limit" width="1000" height="420" loading="lazy"><figcaption><code>kanguro why</code></figcaption></figure>
+</section>
+
+<section id="install">
+<h2>Install it</h2>
+<p>Ubuntu 22.04 or newer, Debian 12 or newer, Linux Mint 21 or newer. It lives next to Docker and does not touch it.</p>
+<pre>curl -fsSL {{repo}}/releases/latest/download/install.sh | sudo sh
+
+kanguro run --rm alpine echo hello
+kanguro run -d --name web -p 8080:80 nginx     <span class="c"># http://127.0.0.1:8080</span></pre>
+<p class="note">On Windows 10 and 11, download the installer from the <a href="{{repo}}/releases">releases page</a>. It uses a small WSL 2 machine of its own. There is an experimental client for macOS.</p>
+</section>
+
+<section>
+<h2>Compared with Docker and Podman</h2>
+<div class="table"><table>
+<thead><tr><th scope="col"></th><th scope="col">Kanguro</th><th scope="col">Docker Engine</th><th scope="col">Podman</th></tr></thead>
+<tbody>
+<tr><th scope="row">Moves an existing Docker setup, with undo</th><td><b>Yes</b></td><td>n/a</td><td>No</td></tr>
+<tr><th scope="row">Basic commands without a daemon</th><td><b>Yes</b></td><td>No</td><td><b>Yes</b></td></tr>
+<tr><th scope="row">Docker API</th><td>Most of it</td><td><b>Reference</b></td><td>Most of it</td></tr>
+<tr><th scope="row">Compose</th><td>Built in</td><td>Official plugin</td><td>Through another program</td></tr>
+<tr><th scope="row">Swarm, plugins, BuildKit protocol</th><td>No</td><td><b>Yes</b></td><td>No</td></tr>
+<tr><th scope="row">Published ports of <code>run -p</code></th><td>This machine only, unless you ask</td><td>Every address</td><td>Every address</td></tr>
+<tr><th scope="row">Years in production, security audits</th><td>None yet</td><td><b>Many</b></td><td><b>Many</b></td></tr>
+</tbody></table></div>
+<h3>Measured, not promised</h3>
+<div class="table"><table>
+<thead><tr><th scope="col">Same machine, same images</th><th class="n" scope="col">Kanguro</th><th class="n" scope="col">Docker</th><th class="n" scope="col">Podman</th></tr></thead>
+<tbody>
+<tr><th scope="row">Run a container and remove it</th><td class="n">{{bench run kanguro}} ms</td><td class="n">{{bench run docker}} ms</td><td class="n">{{bench run podman}} ms</td></tr>
+<tr><th scope="row">Run a command in one that is up</th><td class="n">{{bench exec kanguro}} ms</td><td class="n">{{bench exec docker}} ms</td><td class="n">{{bench exec podman}} ms</td></tr>
+<tr><th scope="row">Download an image</th><td class="n">{{bench pull kanguro}} ms</td><td class="n">{{bench pull docker}} ms</td><td class="n">{{bench pull podman}} ms</td></tr>
+<tr><th scope="row">Build a Dockerfile with three stages</th><td class="n">{{bench build kanguro}} ms</td><td class="n">{{bench build docker}} ms</td><td class="n">{{bench build podman}} ms</td></tr>
+<tr><th scope="row">Memory of the service at rest</th><td class="n">{{bench idle_memory kanguro}} MB</td><td class="n">{{bench idle_memory docker}} MB</td><td class="n">no service</td></tr>
+</tbody></table></div>
+<p class="note">Medians. The machine, versions and commands are in <a href="{{repo}}/blob/main/docs/BENCHMARKS.md">the benchmark report</a>, including where Kanguro loses.</p>
+</section>
+
+<section>
+<h2>Before you rely on it</h2>
+<div class="warn">
+<p>Kanguro is new and has not been audited. Try it with something you can afford to stop, and keep backups, as with any engine. Do not use it to contain hostile code or to sell hosting to third parties.</p>
+<p>Not there yet: Swarm, volume and network plugins, SELinux labels, signature verification and the BuildKit protocol. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Everything that was tested, and what was not</a>.</p>
+</div>
+</section>
+
+<section>
+<h2>Questions</h2>
+<details><summary>Do I have to uninstall Docker?</summary><p>No. Both can run at the same time, with separate networks and storage. After a switch Docker keeps its copy of everything until you decide to delete it.</p></details>
+<details><summary>Will I lose data when I move from Docker?</summary><p>Docker's data is only read, never written or deleted. Volumes are copied, databases are stopped cleanly before the final copy, and a service that does not answer in Kanguro goes back to Docker by itself.</p></details>
+<details><summary>Do my Compose files work?</summary><p>Yes, the same files: profiles, health checks, <code>depends_on</code>, <code>extends</code>, <code>include</code>, secrets and replicas. Run <code>kanguro compose up -d</code>.</p></details>
+<details><summary>Can I use it without root?</summary><p>Yes. Without root it keeps everything in your home folder and maps the container's root to your own user.</p></details>
+<details><summary>How much does it cost?</summary><p>Nothing. It is free software under the Apache 2.0 licence.</p></details>
+</section>

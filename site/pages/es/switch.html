@@ -1,0 +1,35 @@
+title: Migrar de Docker sin perder datos y con vuelta atrás
+description: Qué hace kanguro switch paso a paso: contenedores, volúmenes, bases de datos y proyectos Compose pasan desde Docker, se comprueban uno a uno y se puede deshacer.
+path: es/cambiar-de-docker/
+---
+<article class="guide">
+<h1>Sal de Docker, y vuelve si quieres</h1>
+<p>Cambiar de motor de contenedores a mano es recrear cada contenedor con las mismas opciones, copiar volúmenes con los dueños correctos y confiar en no haber olvidado nada. <code>kanguro switch</code> lo hace por ti y comprueba el resultado.</p>
+<pre>kanguro switch --dry-run        <span class="c"># enseña el plan, no cambia nada</span>
+sudo kanguro switch             <span class="c"># pregunta una vez y lo hace todo</span>
+sudo kanguro switch rollback    <span class="c"># todo de vuelta a Docker</span></pre>
+<figure><img class="shot" src="{{static switch.gif}}" alt="Grabación de la terminal con kanguro switch" width="1000" height="620"></figure>
+<h2>Qué pasa, en orden</h2>
+<ol class="hop">
+<li><h3>Mira</h3><p>Contenedores, imágenes, volúmenes, redes, proyectos Compose y Pterodactyl. Ves qué se pasa, qué no y por qué, el espacio necesario y cuánto estará parado cada servicio.</p></li>
+<li><h3>Prepara, con Docker en marcha</h3><p>Las imágenes se toman de Docker, sin descargarlas otra vez. Los volúmenes reciben una primera copia.</p></li>
+<li><h3>Pasa un grupo cada vez</h3><p>Los contenedores que comparten datos o red van juntos. El servicio se para limpiamente, se copia solo lo que ha cambiado y arranca en Kanguro.</p></li>
+<li><h3>Comprueba</h3><p>El servicio tiene que escuchar en los mismos puertos que antes y pasar su comprobación de salud. Si no lo hace, vuelve solo a Docker y los demás continúan.</p></li>
+<li><h3>Te lo cuenta</h3><p>Qué ha pasado, qué no y por qué. Las contraseñas nunca salen en pantalla, en los registros ni en el informe.</p></li>
+</ol>
+<h2>Qué se conserva</h2>
+<p>Nombre, imagen exacta, variables, etiquetas, puertos, redes e IP fijas, volúmenes, usuario, límites, dispositivos, permisos, comprobación de salud y política de reinicio. También los cambios hechos dentro del contenedor, con un aviso, porque la próxima actualización los perdería.</p>
+<p>Las carpetas montadas del servidor se usan donde están.</p>
+<h2>Bases de datos</h2>
+<p>Una base de datos copiada en marcha es una base de datos dañada. Kanguro hace una primera copia con ella encendida solo para ganar tiempo; después la para, espera a que cierre sus archivos y copia la diferencia. Esa segunda copia es la que cuenta.</p>
+<h2>Si se va la luz a mitad</h2>
+<p>Cada paso se apunta antes de darlo, y el reinicio automático de Docker se desactiva antes de parar el servicio. Al encender de nuevo, cada servicio está en un solo sitio, nunca en los dos. Ejecuta otra vez <code>kanguro switch</code> y sigue donde estaba. Está probado cortando la corriente de una máquina virtual en plena copia.</p>
+<h2>Qué se queda en Docker</h2>
+<ul><li>Los contenedores arrancados con <code>--rm</code>: Docker los borra al pararse y no habría vuelta atrás.</li><li>Los servicios de Swarm.</li><li>Los volúmenes con controladores de terceros.</li></ul>
+<h2>Preguntas</h2>
+<details><summary>¿Cuánto tiempo se para cada servicio?</summary><p>Lo que tarde en cerrarse, copiar lo cambiado en los últimos minutos y arrancar. En las pruebas, Jellyfin estuvo parado alrededor de medio segundo y una imagen de LinuxServer unos cuatro. Con Btrfs o XFS los volúmenes se clonan al momento.</p></details>
+<details><summary>¿Puedo pasar solo algunos servicios?</summary><p>Sí: <code>kanguro switch --only jellyfin,amule</code> o <code>--exclude</code>. Lo que comparta datos con ellos va también.</p></details>
+<details><summary>¿Cómo vuelvo con los datos nuevos?</summary><p><code>kanguro switch rollback --with-data</code> lleva a Docker los datos creados mientras tanto, después de guardar la versión que tenía Docker.</p></details>
+<details><summary>¿Cuándo puedo borrar la copia de Docker?</summary><p>Cuando tú decidas. <code>kanguro switch cleanup</code> se niega hasta que pasan siete días sin fallos, y vuelve a preguntar.</p></details>
+<p><a href="{{repo}}/blob/main/docs/SWITCH.md">La guía completa, con todas las opciones</a> (en inglés).</p>
+</article>

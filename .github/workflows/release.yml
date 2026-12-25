@@ -61,7 +61,7 @@ jobs:
         with: {path: dist, merge-multiple: true}
       - uses: anchore/sbom-action@v0
         with: {path: ., format: spdx-json, output-file: "dist/kanguro-${{ github.ref_name }}.spdx.json", upload-artifact: false, upload-release-assets: false}
-      - run: cd dist && rm -f kanguro-wsl-rootfs.tar.gz && sha256sum * > SHA256SUMS
+      - run: cp packaging/install.sh dist/ && cd dist && rm -f kanguro-wsl-rootfs.tar.gz && sha256sum * > SHA256SUMS
       - uses: sigstore/cosign-installer@v3
       - run: cd dist && cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
       - uses: actions/attest-build-provenance@v2

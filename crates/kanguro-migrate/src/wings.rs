@@ -3,7 +3,7 @@
 
 use crate::docker::Docker;
 use crate::plan::{Plan, Wings};
-use crate::switch::{Journal, Phase, Ui, WingsEntry, image, network};
+use crate::switch::{Journal, Phase, Ui, WingsEntry, image, msg, network};
 use kanguro_image::{Error, Result};
 use kanguro_runtime::Engine;
 use serde_json::{Value, json};
@@ -108,7 +108,7 @@ fn stop_servers(api: &Api, running: &[String], ui: &dyn Ui) -> Result<()> {
     for s in running {
         while api.state(s)? != "offline" {
             if t0.elapsed() > Duration::from_secs(120) {
-                ui.warn(&format!("server {s} did not stop in two minutes; closing it"));
+                ui.warn(msg!("server {} did not stop in two minutes; closing it", s));
                 api.power(s, "kill")?;
                 std::thread::sleep(Duration::from_secs(2));
                 break;
@@ -132,7 +132,7 @@ fn start_servers(api: &Api, running: &[String], ui: &dyn Ui) -> Result<()> {
                 // Big worlds and modpacks take minutes to report ready; being up
                 // and starting for a while is good enough.
                 "starting" if t0.elapsed() > Duration::from_secs(60) => {
-                    ui.info(&format!("server {s} is still loading"));
+                    ui.info(msg!("server {} is still loading", s));
                     break;
                 }
                 "offline" if t0.elapsed() > Duration::from_secs(45) => return Err(Error::Other(format!("server {s} does not start"))),
@@ -150,11 +150,11 @@ pub fn to_kanguro(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, w: &Wing
     let api = Api::from_config(&w.config)?;
     let running: Vec<String> =
         if w.active { api.servers()?.into_iter().filter(|(_, s)| s != "offline").map(|x| x.0).collect() } else { vec![] };
-    ui.info(&format!("Pterodactyl: {} servers, {} running", w.servers.len(), running.len()));
+    ui.info(msg!("Pterodactyl: {} servers, {} running", w.servers.len(), running.len()));
     // Images first, while everything still runs.
     for s in &w.servers {
         if let Err(x) = image(e, d, s, ui) {
-            ui.warn(&format!("image {} will be downloaded again: {x}", s.image));
+            ui.warn(msg!("image {} will be downloaded again: {}", s.image, x));
         }
     }
     j.wings = Some(WingsEntry { wings: w.clone(), phase: Phase::Moving, running: running.clone(), error: None, finished: None });
@@ -195,7 +195,7 @@ pub fn to_kanguro(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, w: &Wing
         (x.phase, x.finished) = (Phase::Done, Some(kanguro_image::fsutil::now()));
     }
     j.save(e)?;
-    ui.done(&format!("Pterodactyl now runs on Kanguro ({} servers started)", running.len()));
+    ui.done(msg!("Pterodactyl now runs on Kanguro ({} servers started)", running.len()));
     Ok(ms)
 }
 
@@ -229,6 +229,6 @@ pub fn to_docker(e: &Engine, j: &mut Journal, phase: Phase, ui: &dyn Ui) -> Resu
         (w.phase, w.finished) = (phase, Some(kanguro_image::fsutil::now()));
     }
     j.save(e)?;
-    ui.done("Pterodactyl is back on Docker");
+    ui.done(msg!("Pterodactyl is back on Docker"));
     Ok(())
 }

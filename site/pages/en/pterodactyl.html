@@ -1,0 +1,30 @@
+title: Run Pterodactyl Wings without Docker, using Kanguro
+description: How to run an unmodified Pterodactyl Wings on Kanguro instead of Docker: one command to move a node, what was tested with the real Panel, and how to undo it.
+path: pterodactyl/
+---
+<article class="guide">
+<h1>Pterodactyl without Docker</h1>
+<p>Wings talks to Docker to create, start and watch your game servers. Kanguro answers the same requests, so Wings works <strong>without being modified</strong>. Players, the Panel and your eggs do not notice.</p>
+<h2>Move a node</h2>
+<pre>kanguro pterodactyl check       <span class="c"># version, socket, network, limits, ports</span>
+sudo kanguro switch</pre>
+<ol class="hop">
+<li><h3>Servers stop in order</h3><p>With their own stop command, as if you pressed Stop in the Panel.</p></li>
+<li><h3>Wings is pointed at Kanguro</h3><p>With a small additional systemd file. Its unit and its <code>config.yml</code> are not edited.</p></li>
+<li><h3>The servers that were on start again</h3><p>Their files stay in the same folder. If Wings does not come back, it returns to Docker by itself.</p></li>
+</ol>
+<h2>What changes for you</h2>
+<div class="two">
+<div><h3>Updating without kicking anyone</h3><p>Restart or update Kanguro with servers on: they keep running and the console keeps writing.</p></div>
+<div><h3>Limits that apply at once</h3><p>Memory, processor and disk limits changed in the Panel reach the running server.</p></div>
+</div>
+<h2>What was tested</h2>
+<p>An unmodified Wings, compiled from its current source code, with the real Panel in a virtual machine: creating a server, installation, start, console, stop, kill, restart, backups and restore, scheduled tasks, reinstallation, SFTP, running out of memory and crash detection. <a href="{{repo}}/blob/main/docs/COMPATIBILITY.md">Results, and what is still missing</a>.</p>
+<h2>Undo it</h2>
+<pre>sudo kanguro switch rollback pterodactyl</pre>
+<h2>Questions</h2>
+<details><summary>Does it work with Minecraft, Geyser and Bedrock?</summary><p>Kanguro publishes TCP and UDP ports on the addresses that the Panel assigns, which is what Java, Geyser and Bedrock servers need.</p></details>
+<details><summary>Do I need to reinstall my eggs?</summary><p>No. Eggs, servers, backups and users belong to the Panel and Wings, and do not change.</p></details>
+<details><summary>Can I sell hosting with it?</summary><p>Not yet. Kanguro has not been audited, and other people's code deserves an audited engine. It is meant for servers of your own.</p></details>
+<p><a href="{{repo}}/blob/main/docs/PTERODACTYL.md">The complete guide</a>.</p>
+</article>

@@ -89,11 +89,7 @@ pub fn run() -> Result<i32> {
     add(
         "IP forwarding",
         None,
-        if read("/proc/sys/net/ipv4/ip_forward") == "1" {
-            tr!("on")
-        } else {
-            tr!("off: Kanguro turns it on when a network is created")
-        },
+        if read("/proc/sys/net/ipv4/ip_forward") == "1" { tr!("on") } else { tr!("off: Kanguro turns it on when a network is created") },
     );
     add("Seccomp", Some(read("/proc/self/status").contains("Seccomp")), tr!("available"));
     let aa = security::apparmor_enabled();
