@@ -164,6 +164,19 @@ fn boot(e: &Engine) {
 fn watch(e: &Engine, n: u32) {
     for c in e.containers().unwrap_or_default() {
         let before = e.raw_state(&c.id);
+        // A disk that was mounted late: try again every minute.
+        if n % 12 == 0
+            && !before.status.is_up()
+            && before.error.contains("is not mounted")
+            && matches!(c.host_config.restart_policy.name.as_str(), "always" | "unless-stopped")
+            && !c.user_stopped
+        {
+            match e.start(&c.id) {
+                Ok(()) => tracing::info!("the disk of {} is back; started", c.name),
+                Err(x) => tracing::warn!("{}: {x}", c.name),
+            }
+            continue;
+        }
         if !(before.status.is_up() || before.status == Status::Restarting) {
             continue;
         }

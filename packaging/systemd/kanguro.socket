@@ -1,0 +1,12 @@
+[Unit]
+Description=Kanguro API socket
+Documentation=https://github.com/AstroSoftwareMoon/Kanguro
+
+[Socket]
+ListenStream=/run/kanguro/kanguro.sock
+# Access to this socket is equivalent to root on this machine.
+SocketMode=0600
+DirectoryMode=0711
+
+[Install]
+WantedBy=sockets.target

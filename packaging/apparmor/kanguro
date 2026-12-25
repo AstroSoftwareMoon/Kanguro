@@ -1,0 +1,9 @@
+# Lets the kanguro binary create user namespaces for rootless mode on systems
+# that restrict them (Ubuntu 23.10 and newer). It confines nothing else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile kanguro /usr/bin/kanguro flags=(unconfined) {
+  userns,
+  include if exists <local/kanguro>
+}

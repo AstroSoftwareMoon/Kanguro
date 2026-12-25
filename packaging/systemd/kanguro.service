@@ -1,0 +1,23 @@
+[Unit]
+Description=Kanguro container engine
+Documentation=https://github.com/AstroSoftwareMoon/Kanguro
+After=network-online.target nss-lookup.target local-fs.target remote-fs.target nftables.service ufw.service
+Wants=network-online.target
+Requires=kanguro.socket
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/kanguro daemon
+Restart=always
+RestartSec=1
+# Containers belong to their own supervisors and keep running when this service
+# stops, restarts or is upgraded.
+KillMode=process
+LimitNOFILE=1048576
+LimitNPROC=infinity
+TasksMax=infinity
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target
+Also=kanguro.socket kanguro-containers.service

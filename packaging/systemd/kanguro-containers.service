@@ -1,0 +1,14 @@
+[Unit]
+Description=Stop Kanguro containers cleanly at shutdown
+# Ordered after the network and disks, so it stops before they go away.
+After=kanguro.service network-online.target local-fs.target remote-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/bin/kanguro __shutdown
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

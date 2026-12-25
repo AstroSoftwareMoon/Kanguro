@@ -132,6 +132,13 @@ fn main() {
             Some(id) => kanguro_runtime::shim::main(id),
             None => std::process::exit(2),
         },
+        Some(v @ ("__shutdown" | "__teardown")) => {
+            let r = open().and_then(|e| if v == "__shutdown" { e.shutdown(10) } else { e.nets.teardown() });
+            if let Err(e) = &r {
+                eprintln!("{e}");
+            }
+            std::process::exit(r.is_err() as i32)
+        }
         Some("__rootless") => std::process::exit(kanguro_runtime::rootless::main()),
         _ => {}
     }
