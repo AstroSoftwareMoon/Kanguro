@@ -21,6 +21,7 @@ kanguro-api.workspace = true
 kanguro-daemon.workspace = true
 kanguro-migrate.workspace = true
 kanguro-tui.workspace = true
+tar.workspace = true
 kanguro-platform.workspace = true
 anyhow.workspace = true
 chrono.workspace = true

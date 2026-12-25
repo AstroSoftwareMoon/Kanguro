@@ -6,13 +6,18 @@ mod attach;
 mod build;
 mod compose;
 mod containers;
+mod doctor;
+mod hop;
 mod images;
 mod netvol;
+mod pouch;
 mod runargs;
 mod scan;
 mod switch;
 mod term;
 mod tmpl;
+mod upgrade;
+mod why;
 
 use clap::{CommandFactory, Parser, Subcommand};
 use kanguro_runtime::{Engine, Error, Paths, Result};
@@ -66,6 +71,34 @@ enum Cmd {
     Build(build::BuildArgs),
     /// Run projects described in a Compose file
     Compose(compose::ComposeArgs),
+    /// Explain in plain words why a container failed and how to fix it
+    Why { container: String },
+    /// Check this machine: kernel, cgroups, network, permissions
+    Doctor,
+    /// Show what takes up space in an image and how to shrink it
+    Slim { image: String },
+    /// Containerize and start the project in a folder
+    Hop(hop::HopArgs),
+    /// Save or restore a whole project with its data
+    Pouch {
+        #[command(subcommand)]
+        cmd: pouch::Pouch,
+    },
+    /// Update images and go back if a service stops answering. With limits (--memory, --cpus...), change them like `docker update`
+    Update {
+        /// Only tell whether there is something new
+        #[arg(long)]
+        check: bool,
+        /// Seconds a service has to answer again
+        #[arg(long, default_value_t = 60)]
+        patience: u64,
+        #[command(flatten)]
+        limits: containers::LimitArgs,
+        /// Containers or Compose projects (all by default)
+        names: Vec<String>,
+    },
+    /// Terminal dashboard
+    Ui,
     /// Move everything from Docker to Kanguro, and back
     Switch(switch::SwitchArgs),
     /// Read-only inventory of this server and what could conflict
@@ -206,6 +239,21 @@ fn dispatch(c: Cmd) -> Result<i32> {
         Cmd::Containers(c) => containers::run(c),
         Cmd::Images(c) => images::run(c),
         Cmd::NetVol(c) => netvol::run(c),
+        Cmd::Why { container } => why::run(&container),
+        Cmd::Doctor => doctor::run(),
+        Cmd::Slim { image } => doctor::slim(&image),
+        Cmd::Hop(a) => hop::run(a),
+        Cmd::Pouch { cmd } => pouch::run(cmd),
+        Cmd::Update { check, patience, limits, names } => {
+            if limits.is_empty() {
+                return upgrade::run(&names, check, patience);
+            }
+            if names.is_empty() {
+                return Err(Error::Invalid("name the containers whose limits should change".into()));
+            }
+            limits.apply(&open()?, &names)
+        }
+        Cmd::Ui => kanguro_tui::run(&open()?).map(|()| 0),
         Cmd::Switch(a) => switch::run(a),
         Cmd::Scan => scan::run(),
         Cmd::Pterodactyl { cmd } => scan::ptero(cmd),

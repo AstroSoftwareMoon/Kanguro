@@ -296,3 +296,11 @@ pub fn import(store: &Store, src: impl Read, name: Option<&Reference>, message: 
     let img = Image { id, repo_digests: Default::default(), layers: vec![l], manifest: None, size: 0, parent: None, last_tagged: None };
     store.put_image(img, name.map(std::slice::from_ref).unwrap_or_default())
 }
+
+/// Run `f` writing through a zstd compressor on top of `out`.
+pub fn compress<W: Write>(out: W, f: impl FnOnce(&mut dyn Write) -> Result<()>) -> Result<()> {
+    let mut e = zstd::stream::write::Encoder::new(out, 3)?;
+    f(&mut e)?;
+    e.finish()?.flush()?;
+    Ok(())
+}

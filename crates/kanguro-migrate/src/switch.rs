@@ -270,7 +270,7 @@ pub(crate) fn network(e: &Engine, v: &Value, taken: &BTreeMap<String, String>) -
 }
 
 /// Ports with a listener inside a container, from its network namespace.
-fn listening(pid: i32) -> BTreeSet<(String, u16)> {
+pub fn listening(pid: i32) -> BTreeSet<(String, u16)> {
     let mut out = BTreeSet::new();
     for (f, p) in [("tcp", "tcp"), ("tcp6", "tcp"), ("udp", "udp"), ("udp6", "udp")] {
         for l in std::fs::read_to_string(format!("/proc/{pid}/net/{f}")).unwrap_or_default().lines().skip(1) {
@@ -483,7 +483,7 @@ fn move_group(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, g: &Group, o
     }
     let ms = t0.elapsed().as_millis() as u64;
     for i in order.iter().filter(|i| i.running) {
-        verify(e, &ids[&i.id], i, &before[&i.id], o.patience.max(60))?;
+        verify(e, &ids[&i.id], &i.name, &before[&i.id], o.patience.max(60))?;
     }
     compose_files(e, g, &raw, &ids, j, ui);
     let en = j.entry(&g.name);
@@ -493,7 +493,7 @@ fn move_group(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, g: &Group, o
 }
 
 /// Is it up, stable, healthy and listening where it used to?
-pub(crate) fn verify(e: &Engine, id: &str, i: &Item, before: &BTreeSet<(String, u16)>, patience: u64) -> Result<()> {
+pub fn verify(e: &Engine, id: &str, name: &str, before: &BTreeSet<(String, u16)>, patience: u64) -> Result<()> {
     let t0 = Instant::now();
     let c = e.container(id)?;
     let has_health = shim::health_config(&c).is_some();
@@ -504,11 +504,11 @@ pub(crate) fn verify(e: &Engine, id: &str, i: &Item, before: &BTreeSet<(String, 
         let s = e.state(id);
         if !s.status.is_up() || s.restart_count > 0 {
             let log = tail(e, &c);
-            return Err(Error::Other(format!("{} stopped right after starting (exit code {}){}", i.name, s.exit_code, if log.is_empty() { String::new() } else { format!(": {log}") })));
+            return Err(Error::Other(format!("{} stopped right after starting (exit code {}){}", name, s.exit_code, if log.is_empty() { String::new() } else { format!(": {log}") })));
         }
         let h = s.health.as_ref().map(|h| h.status.as_str());
         if h == Some("unhealthy") {
-            return Err(Error::Other(format!("{} is unhealthy in Kanguro", i.name)));
+            return Err(Error::Other(format!("{} is unhealthy in Kanguro", name)));
         }
         let have = listening(s.pid);
         let missing: Vec<&&(String, u16)> = need.iter().filter(|p| !have.contains(**p)).collect();
@@ -518,9 +518,9 @@ pub(crate) fn verify(e: &Engine, id: &str, i: &Item, before: &BTreeSet<(String, 
         }
         if t0.elapsed() > Duration::from_secs(patience) {
             return Err(Error::Other(if missing.is_empty() {
-                format!("{} did not become healthy in {patience} s", i.name)
+                format!("{} did not become healthy in {patience} s", name)
             } else {
-                format!("{} does not answer on {} after {patience} s", i.name, missing.iter().map(|p| format!("{}/{}", p.1, p.0)).collect::<Vec<_>>().join(", "))
+                format!("{} does not answer on {} after {patience} s", name, missing.iter().map(|p| format!("{}/{}", p.1, p.0)).collect::<Vec<_>>().join(", "))
             }));
         }
         std::thread::sleep(Duration::from_millis(250));

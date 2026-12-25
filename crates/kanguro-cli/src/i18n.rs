@@ -55,9 +55,29 @@ macro_rules! tr {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn every_message_is_translated() {
+        let m: std::collections::BTreeMap<String, String> = serde_json::from_str(include_str!("../locales/es.json")).unwrap();
+        let mut missing = Vec::new();
+        for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().flatten() {
+            if f.file_name() == "i18n.rs" {
+                continue;
+            }
+            let s = std::fs::read_to_string(f.path()).unwrap();
+            for part in s.split("tr!(\"").skip(1) {
+                let end = part.char_indices().find(|(i, c)| *c == '"' && !part[..*i].ends_with('\\')).unwrap().0;
+                let k: String = serde_json::from_str(&format!("\"{}\"", &part[..end])).unwrap();
+                if !m.contains_key(&k) && !k.is_empty() {
+                    missing.push(k);
+                }
+            }
+        }
+        assert!(missing.is_empty(), "add to locales/es.json: {missing:#?}");
+    }
+    #[test]
     fn catalog_is_valid_and_keeps_placeholders() {
         let m: std::collections::BTreeMap<String, String> = serde_json::from_str(include_str!("../locales/es.json")).unwrap();
         for (k, v) in &m {
+            assert!(!v.is_empty());
             assert_eq!(k.matches("{}").count(), v.matches("{}").count(), "placeholders differ: {k}");
         }
     }
