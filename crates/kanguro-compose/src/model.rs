@@ -49,7 +49,11 @@ pub fn find_files(start: &Path) -> Result<Vec<PathBuf>> {
         }
         d = x.parent();
     }
-    Err(Error::NotFound(format!("no configuration file provided: not found. Looked for {} in {} and its parents", DEFAULT_FILES.join(", "), start.display())))
+    Err(Error::NotFound(format!(
+        "no configuration file provided: not found. Looked for {} in {} and its parents",
+        DEFAULT_FILES.join(", "),
+        start.display()
+    )))
 }
 
 /// Parse a dotenv file.
@@ -168,7 +172,12 @@ pub fn interpolate(s: &str, env: &Env, missing: &mut Vec<String>) -> Result<Stri
                     Some('-') => o.push_str(&if set { v.cloned().unwrap_or_default() } else { interpolate(&op[1..], env, missing)? }),
                     Some('+') => o.push_str(&if set { interpolate(&op[1..], env, missing)? } else { String::new() }),
                     Some('?') if set => o.push_str(v.map_or("", |v| v)),
-                    Some('?') => return Err(Error::Invalid(format!("required variable {k} is missing a value: {}", interpolate(&op[1..], env, missing)?))),
+                    Some('?') => {
+                        return Err(Error::Invalid(format!(
+                            "required variable {k} is missing a value: {}",
+                            interpolate(&op[1..], env, missing)?
+                        )));
+                    }
                     _ => return Err(bad()),
                 }
                 i = j;
@@ -257,7 +266,27 @@ fn yaml(text: &str, file: &Path) -> Result<Value> {
 /// Mappings written as `[K=V]` lists become objects, so they merge by key.
 const KEYED: &[&str] = &["environment", "labels", "annotations", "sysctls", "extra_hosts", "args", "driver_opts", "additional_contexts"];
 /// Lists where the overriding file adds to the original.
-const APPENDED: &[&str] = &["ports", "expose", "dns", "dns_search", "env_file", "cap_add", "cap_drop", "security_opt", "devices", "tmpfs", "group_add", "profiles", "configs", "secrets", "volumes", "external_links", "links", "volumes_from", "device_cgroup_rules"];
+const APPENDED: &[&str] = &[
+    "ports",
+    "expose",
+    "dns",
+    "dns_search",
+    "env_file",
+    "cap_add",
+    "cap_drop",
+    "security_opt",
+    "devices",
+    "tmpfs",
+    "group_add",
+    "profiles",
+    "configs",
+    "secrets",
+    "volumes",
+    "external_links",
+    "links",
+    "volumes_from",
+    "device_cgroup_rules",
+];
 
 fn keyed(v: &mut Value, sep: &[char]) {
     if let Value::Array(a) = v {
@@ -310,7 +339,10 @@ fn canonical(s: &mut Value) {
     }
     for k in ["networks", "depends_on"] {
         if let Some(Value::Array(a)) = m.get(k) {
-            let o: Map<String, Value> = a.iter().map(|x| (scalar(x), if k == "networks" { Value::Null } else { json!({"condition": "service_started", "required": true}) })).collect();
+            let o: Map<String, Value> = a
+                .iter()
+                .map(|x| (scalar(x), if k == "networks" { Value::Null } else { json!({"condition": "service_started", "required": true}) }))
+                .collect();
             m.insert(k.into(), Value::Object(o));
         }
     }
@@ -353,7 +385,9 @@ pub fn merge(base: &mut Value, over: Value, key: &str) {
                     }
                 }
             }
-            b.retain(|_, v| !v.is_null() || KEYED.contains(&key) || matches!(key, "networks" | "volumes" | "services" | "configs" | "secrets"));
+            b.retain(|_, v| {
+                !v.is_null() || KEYED.contains(&key) || matches!(key, "networks" | "volumes" | "services" | "configs" | "secrets")
+            });
         }
         (Value::Array(b), Value::Array(o)) if APPENDED.contains(&key) => {
             for v in o {
@@ -416,10 +450,17 @@ impl Loader {
             for i in inc.as_array().cloned().unwrap_or_default() {
                 let paths = if i.is_object() { strings(&i["path"]) } else { strings(&i) };
                 let first = join(dir, paths.first().ok_or_else(|| Error::Invalid("include needs a path".into()))?);
-                let idir = i["project_directory"].as_str().map(|d| PathBuf::from(join(dir, d))).unwrap_or_else(|| Path::new(&first).parent().unwrap_or(dir).to_path_buf());
+                let idir = i["project_directory"]
+                    .as_str()
+                    .map(|d| PathBuf::from(join(dir, d)))
+                    .unwrap_or_else(|| Path::new(&first).parent().unwrap_or(dir).to_path_buf());
                 let outer = self.env.clone();
                 let mut own = Env::new();
-                let files = if i["env_file"].is_null() { vec![idir.join(".env").display().to_string()] } else { strings(&i["env_file"]).iter().map(|e| join(dir, e)).collect() };
+                let files = if i["env_file"].is_null() {
+                    vec![idir.join(".env").display().to_string()]
+                } else {
+                    strings(&i["env_file"]).iter().map(|e| join(dir, e)).collect()
+                };
                 for e in files {
                     if let Ok(t) = fs::read_to_string(&e) {
                         own.extend(parse_env(&t, &outer)?);
@@ -437,7 +478,10 @@ impl Loader {
                 for k in ["services", "networks", "volumes", "configs", "secrets"] {
                     for n in part[k].as_object().into_iter().flatten().map(|x| x.0) {
                         if base[k].get(n).is_some_and(|b| b != &part[k][n]) {
-                            return Err(Error::Conflict(format!("imported compose file {first} defines conflicting {} {n}", k.trim_end_matches('s'))));
+                            return Err(Error::Conflict(format!(
+                                "imported compose file {first} defines conflicting {} {n}",
+                                k.trim_end_matches('s')
+                            )));
                         }
                     }
                 }
@@ -454,7 +498,10 @@ impl Loader {
     }
 
     fn extend(&mut self, doc: &Value, name: &str, f: &Path, dir: &Path, depth: usize, seen: &mut Vec<String>) -> Result<Value> {
-        let mut s = doc["services"].get(name).cloned().ok_or_else(|| Error::Invalid(format!("cannot extend service {name:?} in {}: service not found", f.display())))?;
+        let mut s = doc["services"]
+            .get(name)
+            .cloned()
+            .ok_or_else(|| Error::Invalid(format!("cannot extend service {name:?} in {}: service not found", f.display())))?;
         let Some(e) = s.as_object_mut().and_then(|o| o.remove("extends")) else { return Ok(s) };
         let from = if e.is_string() { scalar(&e) } else { scalar(&e["service"]) };
         let id = format!("{}#{from}", e["file"]);
@@ -494,7 +541,9 @@ fn absolute(s: &mut Value, dir: &Path) {
                 }
             }
             v => {
-                if v["type"] == "bind" && let Some(p) = v["source"].as_str().map(|p| join(dir, p)) {
+                if v["type"] == "bind"
+                    && let Some(p) = v["source"].as_str().map(|p| join(dir, p))
+                {
                     v["source"] = json!(p);
                 }
             }
@@ -540,7 +589,12 @@ fn absolute(s: &mut Value, dir: &Path) {
 }
 
 pub fn normalize_name(n: &str) -> String {
-    n.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect::<String>().trim_start_matches(['_', '-']).to_string()
+    n.to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect::<String>()
+        .trim_start_matches(['_', '-'])
+        .to_string()
 }
 
 pub fn load(o: &LoadOptions, warn: &mut Vec<String>) -> Result<Project> {
@@ -553,7 +607,8 @@ pub fn load(o: &LoadOptions, warn: &mut Vec<String>) -> Result<Project> {
     } else {
         find_files(o.project_dir.as_deref().unwrap_or(&cwd))?
     };
-    let files: Vec<PathBuf> = files.into_iter().map(|f| if f == Path::new("-") { f } else { kanguro_image::fsutil::clean_abs(cwd.join(f)) }).collect();
+    let files: Vec<PathBuf> =
+        files.into_iter().map(|f| if f == Path::new("-") { f } else { kanguro_image::fsutil::clean_abs(cwd.join(f)) }).collect();
     let dir = match &o.project_dir {
         Some(d) => kanguro_image::fsutil::clean_abs(cwd.join(d)),
         None => files.first().filter(|f| *f != Path::new("-")).and_then(|f| f.parent()).map(Path::to_path_buf).unwrap_or(cwd),
@@ -587,7 +642,11 @@ pub fn load(o: &LoadOptions, warn: &mut Vec<String>) -> Result<Project> {
     let mut miss = std::mem::take(&mut l.missing);
     miss.sort();
     miss.dedup();
-    warn.extend(miss.iter().filter(|m| *m != "COMPOSE_PROJECT_NAME").map(|m| format!("The {m:?} variable is not set. Defaulting to a blank string.")));
+    warn.extend(
+        miss.iter()
+            .filter(|m| *m != "COMPOSE_PROJECT_NAME")
+            .map(|m| format!("The {m:?} variable is not set. Defaulting to a blank string.")),
+    );
 
     let map = |k: &str| -> Result<BTreeMap<String, Value>> {
         match &doc[k] {
@@ -597,7 +656,9 @@ pub fn load(o: &LoadOptions, warn: &mut Vec<String>) -> Result<Project> {
         }
     };
     for k in doc.as_object().into_iter().flatten().map(|x| x.0) {
-        if !matches!(k.as_str(), "version" | "name" | "services" | "networks" | "volumes" | "configs" | "secrets" | "include" | "models") && !k.starts_with("x-") {
+        if !matches!(k.as_str(), "version" | "name" | "services" | "networks" | "volumes" | "configs" | "secrets" | "include" | "models")
+            && !k.starts_with("x-")
+        {
             return Err(Error::Invalid(format!("additional properties {k:?} not allowed")));
         }
     }
@@ -624,7 +685,18 @@ pub fn load(o: &LoadOptions, warn: &mut Vec<String>) -> Result<Project> {
         crate::service::validate(n, s, warn)?;
         env_files(n, s, &l.env)?;
     }
-    let p = Project { name, dir, files, services: active, disabled, networks: map("networks")?, volumes: map("volumes")?, configs: map("configs")?, secrets: map("secrets")?, env: l.env };
+    let p = Project {
+        name,
+        dir,
+        files,
+        services: active,
+        disabled,
+        networks: map("networks")?,
+        volumes: map("volumes")?,
+        configs: map("configs")?,
+        secrets: map("secrets")?,
+        env: l.env,
+    };
     p.check()?;
     Ok(p)
 }
@@ -637,7 +709,12 @@ fn env_files(n: &str, s: &mut Value, env: &Env) -> Result<()> {
         match fs::read_to_string(&p) {
             Ok(t) => {
                 if f["format"] == "raw" {
-                    out.extend(t.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(|l| l.split_once('=')).map(|(a, b)| (a.to_string(), b.to_string())));
+                    out.extend(
+                        t.lines()
+                            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                            .filter_map(|l| l.split_once('='))
+                            .map(|(a, b)| (a.to_string(), b.to_string())),
+                    );
                 } else {
                     out.extend(parse_env(&t, env).map_err(|e| e.ctx(format!("service {n}: {p}")))?);
                 }
@@ -689,7 +766,9 @@ impl Project {
                     _ => None,
                 };
                 if let Some(x) = src.filter(|x| !self.volumes.contains_key(x)) {
-                    return Err(Error::Invalid(format!("service {n:?} refers to undefined volume {x}: declare it under the top-level volumes:")));
+                    return Err(Error::Invalid(format!(
+                        "service {n:?} refers to undefined volume {x}: declare it under the top-level volumes:"
+                    )));
                 }
             }
             for k in ["configs", "secrets"] {
@@ -707,12 +786,23 @@ impl Project {
 
     pub fn deps(&self, n: &str) -> Vec<(String, String)> {
         let s = &self.services[n];
-        let mut v: Vec<(String, String)> = s["depends_on"].as_object().into_iter().flatten().filter(|d| self.services.contains_key(d.0)).map(|(k, d)| (k.clone(), d["condition"].as_str().unwrap_or("service_started").to_string())).collect();
+        let mut v: Vec<(String, String)> = s["depends_on"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|d| self.services.contains_key(d.0))
+            .map(|(k, d)| (k.clone(), d["condition"].as_str().unwrap_or("service_started").to_string()))
+            .collect();
         for k in ["network_mode", "ipc", "pid"] {
             v.extend(s[k].as_str().and_then(|m| m.strip_prefix("service:")).map(|m| (m.to_string(), "service_started".to_string())));
         }
         v.extend(strings(&s["links"]).iter().map(|l| (l.split(':').next().unwrap_or(l).to_string(), "service_started".to_string())));
-        v.extend(strings(&s["volumes_from"]).iter().filter(|l| !l.starts_with("container:")).map(|l| (l.split(':').next().unwrap_or(l).to_string(), "service_started".to_string())));
+        v.extend(
+            strings(&s["volumes_from"])
+                .iter()
+                .filter(|l| !l.starts_with("container:"))
+                .map(|l| (l.split(':').next().unwrap_or(l).to_string(), "service_started".to_string())),
+        );
         v.retain(|(d, _)| self.services.contains_key(d));
         v.dedup_by(|a, b| a.0 == b.0);
         v
@@ -773,14 +863,24 @@ mod tests {
             fs::write(p, c).unwrap();
         }
         let main: Vec<PathBuf> = files.iter().filter(|f| f.0.starts_with("compose")).map(|f| t.path().join(f.0)).collect();
-        let mut o = LoadOptions { files: main, project_dir: None, name: Some("p".into()), env_files: vec![], profiles: vec![], targets: vec![] };
+        let mut o =
+            LoadOptions { files: main, project_dir: None, name: Some("p".into()), env_files: vec![], profiles: vec![], targets: vec![] };
         opts(&mut o);
         load(&o, &mut vec![])
     }
     #[test]
     fn interpolation_rules() {
         let e = env(&[("A", "1"), ("E", "")]);
-        for (s, x) in [("$A-${A}", "1-1"), ("${N:-d}", "d"), ("${E:-d}${E-d}", "d"), ("$$A", "$A"), ("${A:+y}${N:+n}", "y"), ("${N:-${A}}", "1"), ("a$", "a$"), ("$1", "$1")] {
+        for (s, x) in [
+            ("$A-${A}", "1-1"),
+            ("${N:-d}", "d"),
+            ("${E:-d}${E-d}", "d"),
+            ("$$A", "$A"),
+            ("${A:+y}${N:+n}", "y"),
+            ("${N:-${A}}", "1"),
+            ("a$", "a$"),
+            ("$1", "$1"),
+        ] {
             assert_eq!(interpolate(s, &e, &mut vec![]).unwrap(), x, "{s}");
         }
         assert!(interpolate("${N:?no}", &e, &mut vec![]).is_err() && interpolate("${", &e, &mut vec![]).is_err());
@@ -791,7 +891,10 @@ mod tests {
     #[test]
     fn dotenv() {
         let e = parse_env("# c\nA=1\nexport B = x y # z\nC=\"q \\\"w\\\"\\n$A\"\nD='$A'\nE=\"multi\nline\"\nF=\n", &Env::new()).unwrap();
-        assert_eq!((e["A"].as_str(), e["B"].as_str(), e["D"].as_str(), e["E"].as_str(), e["F"].as_str()), ("1", "x y", "$A", "multi\nline", ""));
+        assert_eq!(
+            (e["A"].as_str(), e["B"].as_str(), e["D"].as_str(), e["E"].as_str(), e["F"].as_str()),
+            ("1", "x y", "$A", "multi\nline", "")
+        );
         assert_eq!(e["C"], "q \"w\"\n1");
         assert!(parse_env("A=\"open", &Env::new()).is_err());
     }

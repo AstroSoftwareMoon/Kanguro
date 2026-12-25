@@ -169,7 +169,11 @@ impl TermProgress {
             } else {
                 String::new()
             };
-            let mark = if st.contains("complete") || st.contains("exists") || st.contains("Pushed") || st == "Loaded" { green("✔") } else { brand("•") };
+            let mark = if st.contains("complete") || st.contains("exists") || st.contains("Pushed") || st == "Loaded" {
+                green("✔")
+            } else {
+                brand("•")
+            };
             o.push_str(&format!("\x1b[2K{mark} {} {st}{bar}\n", dim(id)));
         }
         s.drawn = s.order.len();

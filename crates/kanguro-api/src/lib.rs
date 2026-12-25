@@ -83,7 +83,9 @@ async fn route(e: Engine, r: Req) -> Result<Resp> {
         (_, ["swarm" | "nodes" | "services" | "tasks" | "secrets" | "configs", ..]) => {
             Ok(http::error(503, "This node is not a swarm manager. Kanguro does not implement Swarm; use Compose instead."))
         }
-        (_, ["session" | "grpc", ..]) => Ok(http::error(404, "BuildKit sessions are not supported; build with DOCKER_BUILDKIT=0 or `kanguro build`")),
+        (_, ["session" | "grpc", ..]) => {
+            Ok(http::error(404, "BuildKit sessions are not supported; build with DOCKER_BUILDKIT=0 or `kanguro build`"))
+        }
         _ => Err(Error::NotFound("page not found".into())),
     }
 }

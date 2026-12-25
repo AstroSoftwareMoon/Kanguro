@@ -141,7 +141,9 @@ pub fn to_oci(r: &Resources, warnings: &mut Vec<String>) -> Value {
             warnings.push("the kernel does not support block I/O weight; BlkioWeight was ignored".into());
         }
     }
-    let thr = |l: &[ThrottleDevice]| -> Vec<Value> { l.iter().filter_map(|t| devnum(&t.path).map(|(a, b)| json!({"major": a, "minor": b, "rate": t.rate}))).collect() };
+    let thr = |l: &[ThrottleDevice]| -> Vec<Value> {
+        l.iter().filter_map(|t| devnum(&t.path).map(|(a, b)| json!({"major": a, "minor": b, "rate": t.rate}))).collect()
+    };
     for (k, l) in [
         ("throttleReadBpsDevice", &r.blkio_device_read_bps),
         ("throttleWriteBpsDevice", &r.blkio_device_write_bps),
@@ -229,7 +231,12 @@ pub fn update(path: &str, r: &Resources) -> Result<()> {
             write(d.join("io.weight"), 1 + (r.blkio_weight as u64 - 10) * 9999 / 990)?;
         }
     }
-    for (k, l) in [("rbps", &r.blkio_device_read_bps), ("wbps", &r.blkio_device_write_bps), ("riops", &r.blkio_device_read_iops), ("wiops", &r.blkio_device_write_iops)] {
+    for (k, l) in [
+        ("rbps", &r.blkio_device_read_bps),
+        ("wbps", &r.blkio_device_write_bps),
+        ("riops", &r.blkio_device_read_iops),
+        ("wiops", &r.blkio_device_write_iops),
+    ] {
         for t in l.iter() {
             let (a, b) = devnum(&t.path).ok_or_else(|| Error::Invalid(format!("{} is not a block device", t.path)))?;
             write(d.join("io.max"), format!("{a}:{b} {k}={}", if t.rate == 0 { "max".into() } else { t.rate.to_string() }))?;
@@ -250,7 +257,11 @@ pub fn freeze(path: &str, on: bool) -> Result<()> {
     } else {
         write(dir(path, "freezer").join("freezer.state"), if on { "FROZEN" } else { "THAWED" })?;
     }
-    let (file, want) = if is_v2() { (abs(path).join("cgroup.events"), if on { "frozen 1" } else { "frozen 0" }) } else { (dir(path, "freezer").join("freezer.state"), if on { "FROZEN" } else { "THAWED" }) };
+    let (file, want) = if is_v2() {
+        (abs(path).join("cgroup.events"), if on { "frozen 1" } else { "frozen 0" })
+    } else {
+        (dir(path, "freezer").join("freezer.state"), if on { "FROZEN" } else { "THAWED" })
+    };
     for _ in 0..200 {
         if fs::read_to_string(&file).unwrap_or_default().contains(want) {
             return Ok(());
@@ -286,7 +297,11 @@ pub fn exists(path: &str) -> bool {
     is_v2() && abs(path).is_dir() || dir(path, "pids").is_dir()
 }
 pub fn pids(path: &str) -> Vec<i32> {
-    let mut v: Vec<i32> = all_dirs(path).iter().filter_map(|d| fs::read_to_string(d.join("cgroup.procs")).ok()).flat_map(|s| s.lines().filter_map(|l| l.parse().ok()).collect::<Vec<_>>()).collect();
+    let mut v: Vec<i32> = all_dirs(path)
+        .iter()
+        .filter_map(|d| fs::read_to_string(d.join("cgroup.procs")).ok())
+        .flat_map(|s| s.lines().filter_map(|l| l.parse().ok()).collect::<Vec<_>>())
+        .collect();
     v.sort_unstable();
     v.dedup();
     v
@@ -321,7 +336,12 @@ pub fn destroy(path: &str) -> Result<()> {
 }
 
 pub fn kv(p: &Path) -> std::collections::BTreeMap<String, u64> {
-    fs::read_to_string(p).unwrap_or_default().lines().filter_map(|l| l.split_once(' ')).filter_map(|(k, v)| Some((k.to_string(), v.trim().parse().ok()?))).collect()
+    fs::read_to_string(p)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once(' '))
+        .filter_map(|(k, v)| Some((k.to_string(), v.trim().parse().ok()?)))
+        .collect()
 }
 pub fn num(p: &Path) -> Option<u64> {
     fs::read_to_string(p).ok()?.trim().parse().ok()

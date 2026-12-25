@@ -3,7 +3,10 @@
 use kanguro_image::{ContainerConfig, HealthConfig};
 use kanguro_net::PortMapping;
 use kanguro_runtime::spec::parse_size;
-use kanguro_runtime::{CreateBody, DeviceMapping, DeviceRequest, EndpointIpam, EndpointSettings, Error, HostConfig, LogConfig, PortBinding, Resources, RestartPolicy, Result, Ulimit};
+use kanguro_runtime::{
+    CreateBody, DeviceMapping, DeviceRequest, EndpointIpam, EndpointSettings, Error, HostConfig, LogConfig, PortBinding, Resources,
+    RestartPolicy, Result, Ulimit,
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::net::IpAddr;
@@ -284,10 +287,12 @@ pub fn port_map(specs: &[String], ip: Option<IpAddr>) -> Result<(kanguro_runtime
     let mut all = Vec::new();
     for s in specs {
         for p in PortMapping::parse(s, ip)? {
-            m.entry(format!("{}/{}", p.container_port, p.proto.as_str()))
-                .or_insert_with(|| Some(vec![]))
-                .get_or_insert_default()
-                .push(PortBinding { host_ip: p.host_ip.map(|i| i.to_string()).unwrap_or_default(), host_port: if p.host_port == 0 { String::new() } else { p.host_port.to_string() } });
+            m.entry(format!("{}/{}", p.container_port, p.proto.as_str())).or_insert_with(|| Some(vec![])).get_or_insert_default().push(
+                PortBinding {
+                    host_ip: p.host_ip.map(|i| i.to_string()).unwrap_or_default(),
+                    host_port: if p.host_port == 0 { String::new() } else { p.host_port.to_string() },
+                },
+            );
             all.push(p);
         }
     }
@@ -385,7 +390,10 @@ impl RunArgs {
         let mut security = Vec::new();
         for s in &self.security_opt {
             match s.strip_prefix("seccomp=").filter(|p| *p != "unconfined" && *p != "builtin") {
-                Some(f) => security.push(format!("seccomp={}", std::fs::read_to_string(f).map_err(|e| Error::Invalid(format!("opening seccomp profile ({f}) failed: {e}")))?)),
+                Some(f) => security.push(format!(
+                    "seccomp={}",
+                    std::fs::read_to_string(f).map_err(|e| Error::Invalid(format!("opening seccomp profile ({f}) failed: {e}")))?
+                )),
                 None => security.push(s.clone()),
             }
         }
@@ -420,7 +428,17 @@ impl RunArgs {
             blkio_device_read_bps: throttle(&self.device_read_bps)?,
             blkio_device_write_bps: throttle(&self.device_write_bps)?,
             cgroup_parent: o(&self.cgroup_parent),
-            devices: self.device.iter().map(|d| if d.contains('=') { Ok(DeviceMapping { path_on_host: d.clone(), ..Default::default() }) } else { DeviceMapping::parse(d) }).collect::<Result<_>>()?,
+            devices: self
+                .device
+                .iter()
+                .map(|d| {
+                    if d.contains('=') {
+                        Ok(DeviceMapping { path_on_host: d.clone(), ..Default::default() })
+                    } else {
+                        DeviceMapping::parse(d)
+                    }
+                })
+                .collect::<Result<_>>()?,
             device_cgroup_rules: some(&self.device_cgroup_rule),
             device_requests: self.gpus.as_deref().map(|g| vec![gpus(g)]),
             oom_kill_disable: self.oom_kill_disable.then_some(true),
@@ -452,14 +470,21 @@ impl RunArgs {
             publish_all_ports: self.publish_all,
             readonly_rootfs: self.read_only,
             security_opt: Some(security).filter(|s| !s.is_empty()),
-            tmpfs: Some(self.tmpfs.iter().map(|t| t.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((t.clone(), String::new()))).collect::<BTreeMap<_, _>>()).filter(|t| !t.is_empty()),
+            tmpfs: Some(
+                self.tmpfs
+                    .iter()
+                    .map(|t| t.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((t.clone(), String::new())))
+                    .collect::<BTreeMap<_, _>>(),
+            )
+            .filter(|t| !t.is_empty()),
             uts_mode: o(&self.uts),
             userns_mode: o(&self.userns),
             shm_size: size(&self.shm_size)?,
             sysctls: Some(kv(&self.sysctl)).filter(|s| !s.is_empty()),
             runtime: o(&self.runtime),
             init: self.init.then_some(true),
-            mounts: Some(self.mount.iter().map(|m| kanguro_runtime::volumes::parse_mount_flag(m)).collect::<Result<Vec<_>>>()?).filter(|m| !m.is_empty()),
+            mounts: Some(self.mount.iter().map(|m| kanguro_runtime::volumes::parse_mount_flag(m)).collect::<Result<Vec<_>>>()?)
+                .filter(|m| !m.is_empty()),
             resources,
             ..Default::default()
         };

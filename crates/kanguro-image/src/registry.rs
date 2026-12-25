@@ -110,7 +110,13 @@ impl Index {
             .max_by_key(|(s, _)| *s)
             .map(|(_, d)| d)
             .ok_or_else(|| {
-                let have: Vec<String> = self.manifests.iter().filter_map(|m| m.platform.as_ref()).filter(|p| p.os != "unknown").map(|p| p.to_string()).collect();
+                let have: Vec<String> = self
+                    .manifests
+                    .iter()
+                    .filter_map(|m| m.platform.as_ref())
+                    .filter(|p| p.os != "unknown")
+                    .map(|p| p.to_string())
+                    .collect();
                 Error::NotFound(format!("no matching manifest for {want} in the manifest list entries (available: {})", have.join(", ")))
             })
     }
@@ -160,7 +166,8 @@ impl Client {
     }
 
     async fn authenticate(&self, r: &Reference, challenge: &str, push: bool) -> Result<String> {
-        let (scheme, p) = parse_challenge(challenge).ok_or_else(|| Error::Other("registry sent an invalid authentication challenge".into()))?;
+        let (scheme, p) =
+            parse_challenge(challenge).ok_or_else(|| Error::Other("registry sent an invalid authentication challenge".into()))?;
         if scheme == "basic" {
             let c = self.creds.as_ref().filter(|c| !c.username.is_empty());
             let c = c.ok_or_else(|| Error::Unauthorized(format!("{} requires a login: run `kanguro login {}`", r.registry, r.registry)))?;
@@ -197,10 +204,15 @@ impl Client {
             }
         };
         if !resp.status().is_success() {
-            return Err(Error::Unauthorized(format!("pull access denied for {}, repository does not exist or may require 'kanguro login': login rejected by {}", r.familiar_name(), r.registry)));
+            return Err(Error::Unauthorized(format!(
+                "pull access denied for {}, repository does not exist or may require 'kanguro login': login rejected by {}",
+                r.familiar_name(),
+                r.registry
+            )));
         }
         let v: Value = resp.json().await?;
-        let t = v["token"].as_str().or_else(|| v["access_token"].as_str()).ok_or_else(|| Error::Other("registry returned no token".into()))?;
+        let t =
+            v["token"].as_str().or_else(|| v["access_token"].as_str()).ok_or_else(|| Error::Other("registry returned no token".into()))?;
         Ok(format!("Bearer {t}"))
     }
 
@@ -237,7 +249,9 @@ impl Client {
                 "access denied for {}, the repository does not exist or needs 'kanguro login': {detail}",
                 r.familiar_name()
             )),
-            StatusCode::TOO_MANY_REQUESTS => Error::Other(format!("{} is rate limiting this address: {detail}. Log in with `kanguro login` or wait", r.registry)),
+            StatusCode::TOO_MANY_REQUESTS => {
+                Error::Other(format!("{} is rate limiting this address: {detail}. Log in with `kanguro login` or wait", r.registry))
+            }
             _ => Error::Other(format!("{what} {name}: {detail}")),
         }
     }
@@ -299,7 +313,11 @@ impl Client {
         if resp.status() != StatusCode::ACCEPTED {
             return Err(Self::fail(r, "push to", resp).await);
         }
-        let loc = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok()).ok_or_else(|| Error::Other("registry sent no upload location".into()))?;
+        let loc = resp
+            .headers()
+            .get(LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| Error::Other("registry sent no upload location".into()))?;
         let loc = if loc.starts_with('/') { format!("{base}{loc}") } else { loc.to_string() };
         let url = format!("{loc}{}digest={}", if loc.contains('?') { '&' } else { '?' }, urlenc(d.as_str()));
         let len = std::fs::metadata(path)?.len();
@@ -378,7 +396,9 @@ mod tests {
     use super::*;
     #[test]
     fn challenge_and_platforms() {
-        let (s, m) = parse_challenge(r#"Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:a:pull,push""#).unwrap();
+        let (s, m) =
+            parse_challenge(r#"Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:a:pull,push""#)
+                .unwrap();
         assert_eq!((s.as_str(), m["scope"].as_str()), ("bearer", "repository:a:pull,push"));
         let ix: Index = serde_json::from_value(serde_json::json!({"schemaVersion":2,"manifests":[
             {"digest": Digest::of(b"1"), "platform":{"os":"linux","architecture":"arm","variant":"v6"}},

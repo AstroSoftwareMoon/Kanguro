@@ -41,13 +41,31 @@ impl Instruction {
         if r.starts_with('[') { serde_json::from_str(r).ok() } else { None }
     }
     pub fn text(&self) -> String {
-        let f: String = self.flags.iter().map(|(k, v)| if v == "true" && k == "link" { format!("--{k} ") } else { format!("--{k}={v} ") }).collect();
+        let f: String =
+            self.flags.iter().map(|(k, v)| if v == "true" && k == "link" { format!("--{k} ") } else { format!("--{k}={v} ") }).collect();
         format!("{} {f}{}", self.name, self.rest)
     }
 }
 
 const KNOWN: &[&str] = &[
-    "FROM", "RUN", "CMD", "LABEL", "MAINTAINER", "EXPOSE", "ENV", "ADD", "COPY", "ENTRYPOINT", "VOLUME", "USER", "WORKDIR", "ARG", "ONBUILD", "STOPSIGNAL", "HEALTHCHECK", "SHELL",
+    "FROM",
+    "RUN",
+    "CMD",
+    "LABEL",
+    "MAINTAINER",
+    "EXPOSE",
+    "ENV",
+    "ADD",
+    "COPY",
+    "ENTRYPOINT",
+    "VOLUME",
+    "USER",
+    "WORKDIR",
+    "ARG",
+    "ONBUILD",
+    "STOPSIGNAL",
+    "HEALTHCHECK",
+    "SHELL",
 ];
 
 pub fn parse(text: &str) -> Result<Vec<Instruction>> {
@@ -296,7 +314,12 @@ pub fn pairs(ins: &Instruction, vars: &Vars) -> Result<Vec<(String, String)>> {
     }
     words(&r)
         .into_iter()
-        .map(|w| w.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).filter(|(k, _)| !k.is_empty()).ok_or_else(|| ins.err(format!("can't find = in {w:?}. Must be of the form: name=value"))))
+        .map(|w| {
+            w.split_once('=')
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .filter(|(k, _)| !k.is_empty())
+                .ok_or_else(|| ins.err(format!("can't find = in {w:?}. Must be of the form: name=value")))
+        })
         .collect()
 }
 
@@ -313,7 +336,10 @@ mod tests {
         assert_eq!(p[1].rest, "a &&   b");
         assert_eq!((p[2].flag("chown"), p[2].rest.as_str()), (Some("1:2"), "/a /b"));
         assert_eq!(p[3].heredocs[0].body, "echo hi\nx=$y\n");
-        assert_eq!(p[4].heredocs.iter().map(|h| (h.name.as_str(), h.body.as_str(), h.literal)).collect::<Vec<_>>(), [("A", "one\n", true), ("B", "two\n", false)]);
+        assert_eq!(
+            p[4].heredocs.iter().map(|h| (h.name.as_str(), h.body.as_str(), h.literal)).collect::<Vec<_>>(),
+            [("A", "one\n", true), ("B", "two\n", false)]
+        );
         assert!(p[5].heredocs.is_empty());
         assert_eq!(p[5].line, 18);
     }
@@ -328,7 +354,19 @@ mod tests {
     #[test]
     fn expansion() {
         let e = v(&[("A", "1"), ("E", "")]);
-        for (s, x) in [("$A/${A}b", "1/1b"), ("${B:-d$A}", "d1"), ("${E:-d}", "d"), ("${E-d}", ""), ("${A:+y}", "y"), ("${B:+y}", ""), ("\\$A", "$A"), ("'$A'", "'$A'"), ("$", "$"), ("$A$A", "11"), ("ñ$A", "ñ1")] {
+        for (s, x) in [
+            ("$A/${A}b", "1/1b"),
+            ("${B:-d$A}", "d1"),
+            ("${E:-d}", "d"),
+            ("${E-d}", ""),
+            ("${A:+y}", "y"),
+            ("${B:+y}", ""),
+            ("\\$A", "$A"),
+            ("'$A'", "'$A'"),
+            ("$", "$"),
+            ("$A$A", "11"),
+            ("ñ$A", "ñ1"),
+        ] {
             assert_eq!(expand(s, &e).unwrap(), x, "{s}");
         }
         assert!(expand("${B:?needed}", &e).unwrap_err().to_string().contains("needed"));
@@ -337,7 +375,10 @@ mod tests {
     #[test]
     fn env_forms() {
         let i = |s: &str| parse(s).unwrap().remove(0);
-        assert_eq!(pairs(&i("ENV A=1 B=\"x y\" C=a\\ b"), &v(&[])).unwrap(), [("A".into(), "1".into()), ("B".into(), "x y".into()), ("C".into(), "a b".into())]);
+        assert_eq!(
+            pairs(&i("ENV A=1 B=\"x y\" C=a\\ b"), &v(&[])).unwrap(),
+            [("A".into(), "1".into()), ("B".into(), "x y".into()), ("C".into(), "a b".into())]
+        );
         assert_eq!(pairs(&i("ENV KEY some value"), &v(&[])).unwrap(), [("KEY".to_string(), "some value".to_string())]);
         assert!(pairs(&i("ENV A=1 B"), &v(&[])).is_err());
     }

@@ -86,7 +86,27 @@ pub struct Wings {
     pub network: String,
 }
 
-const DATABASES: &[&str] = &["mariadb", "mysql", "postgres", "mongo", "redis", "valkey", "influxdb", "elasticsearch", "opensearch", "couchdb", "clickhouse", "timescale", "percona", "cassandra", "etcd", "rabbitmq", "nats", "questdb", "neo4j"];
+const DATABASES: &[&str] = &[
+    "mariadb",
+    "mysql",
+    "postgres",
+    "mongo",
+    "redis",
+    "valkey",
+    "influxdb",
+    "elasticsearch",
+    "opensearch",
+    "couchdb",
+    "clickhouse",
+    "timescale",
+    "percona",
+    "cassandra",
+    "etcd",
+    "rabbitmq",
+    "nats",
+    "questdb",
+    "neo4j",
+];
 
 pub fn is_database(image: &str) -> bool {
     let n = image.split(['@', ':']).next().unwrap_or(image).to_lowercase();
@@ -95,8 +115,17 @@ pub fn is_database(image: &str) -> bool {
 
 /// systemd unit of Wings, whatever its name.
 fn find_wings() -> Option<(String, bool)> {
-    let show = |u: &str, p: &str| std::process::Command::new("systemctl").args(["show", u, "-p", p, "--value"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
-    ["wings.service", "pterodactyl-wings.service", "pteroq-wings.service"].iter().find(|u| show(u, "LoadState").as_deref() == Some("loaded")).map(|u| (u.to_string(), show(u, "ActiveState").as_deref() == Some("active")))
+    let show = |u: &str, p: &str| {
+        std::process::Command::new("systemctl")
+            .args(["show", u, "-p", p, "--value"])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    ["wings.service", "pterodactyl-wings.service", "pteroq-wings.service"]
+        .iter()
+        .find(|u| show(u, "LoadState").as_deref() == Some("loaded"))
+        .map(|u| (u.to_string(), show(u, "ActiveState").as_deref() == Some("active")))
 }
 
 pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> Result<Plan> {
@@ -150,10 +179,25 @@ pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> R
     let mut volumes = BTreeMap::new();
     for n in used_vols {
         let v = d.get(&format!("/volumes/{n}"))?;
-        let map = |k: &str| v[k].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect::<BTreeMap<_, _>>();
+        let map = |k: &str| {
+            v[k].as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect::<BTreeMap<_, _>>()
+        };
         let path = v["Mountpoint"].as_str().unwrap_or("").to_string();
         let options = map("Options");
-        volumes.insert(n.clone(), Vol { bytes: if options.contains_key("device") { 0 } else { kanguro_image::fsutil::dir_size(Path::new(&path)) }, name: n, path, options, labels: map("Labels") });
+        volumes.insert(
+            n.clone(),
+            Vol {
+                bytes: if options.contains_key("device") { 0 } else { kanguro_image::fsutil::dir_size(Path::new(&path)) },
+                name: n,
+                path,
+                options,
+                labels: map("Labels"),
+            },
+        );
     }
     let net_names: BTreeSet<String> = groups.iter().flat_map(|g| &g.items).flat_map(|i| i.networks.clone()).collect();
     let mut networks = BTreeMap::new();
@@ -164,7 +208,8 @@ pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> R
     let (mut image_bytes, mut unused) = (0, 0);
     for i in d.get("/images/json")?.as_array().into_iter().flatten() {
         let id = i["Id"].as_str().unwrap_or("");
-        let have = i["RepoTags"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).any(|t| e.store.resolve(t).is_ok()) || e.store.resolve(id).is_ok();
+        let have = i["RepoTags"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).any(|t| e.store.resolve(t).is_ok())
+            || e.store.resolve(id).is_ok();
         if !used_images.contains(id) {
             unused += 1;
         } else if !have {
@@ -176,7 +221,13 @@ pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> R
     for i in groups.iter().flat_map(|g| &g.items) {
         if let Some(p) = &i.project {
             let l = &raw[&i.id]["Config"]["Labels"];
-            let files: Vec<String> = l["com.docker.compose.project.config_files"].as_str().unwrap_or("").split(',').filter(|f| !f.is_empty()).map(str::to_string).collect();
+            let files: Vec<String> = l["com.docker.compose.project.config_files"]
+                .as_str()
+                .unwrap_or("")
+                .split(',')
+                .filter(|f| !f.is_empty())
+                .map(str::to_string)
+                .collect();
             let gone: Vec<String> = files.iter().filter(|f| !Path::new(f).exists()).cloned().collect();
             if files.is_empty() || !gone.is_empty() {
                 missing.insert(p.clone(), gone);
@@ -184,13 +235,16 @@ pub fn examine(d: &Docker, e: &Engine, only: &[String], exclude: &[String]) -> R
         }
     }
     let docker_root = info["DockerRootDir"].as_str().unwrap_or("/var/lib/docker").to_string();
-    let wings = find_wings().filter(|_| only.is_empty() || only.iter().any(|o| o == "pterodactyl" || o == "wings")).filter(|_| !exclude.iter().any(|o| o == "pterodactyl" || o == "wings")).map(|(unit, active)| Wings {
-        unit,
-        active,
-        config: "/etc/pterodactyl/config.yml".into(),
-        network: servers.iter().flat_map(|s| s.networks.first().cloned()).next().unwrap_or_else(|| "pterodactyl_nw".into()),
-        servers: servers.clone(),
-    });
+    let wings = find_wings()
+        .filter(|_| only.is_empty() || only.iter().any(|o| o == "pterodactyl" || o == "wings"))
+        .filter(|_| !exclude.iter().any(|o| o == "pterodactyl" || o == "wings"))
+        .map(|(unit, active)| Wings {
+            unit,
+            active,
+            config: "/etc/pterodactyl/config.yml".into(),
+            network: servers.iter().flat_map(|s| s.networks.first().cloned()).next().unwrap_or_else(|| "pterodactyl_nw".into()),
+            servers: servers.clone(),
+        });
     if wings.is_none() {
         skipped.extend(servers.into_iter().map(|mut s| {
             s.blocked = Some("a Pterodactyl server: Wings manages it and no active Wings service was found or selected".into());
@@ -244,7 +298,9 @@ fn item(v: &Value) -> Item {
             volumes.push(s(&m["Name"]));
         }
         if s(&m["Source"]).ends_with("docker.sock") {
-            notes.push("it controls Docker through its socket; after the switch it will still see Docker's containers, not Kanguro's".into());
+            notes.push(
+                "it controls Docker through its socket; after the switch it will still see Docker's containers, not Kanguro's".into(),
+            );
         }
     }
     if h["Privileged"] == true {
@@ -331,12 +387,35 @@ fn group(items: Vec<Item>, raw: &BTreeMap<String, Value>) -> Vec<Group> {
 mod tests {
     use super::*;
     fn it(id: &str, vols: &[&str], nets: &[&str], project: Option<&str>) -> Item {
-        Item { id: id.into(), name: format!("n{id}"), image: "x".into(), image_id: String::new(), running: true, project: project.map(Into::into), volumes: vols.iter().map(|s| s.to_string()).collect(), networks: nets.iter().map(|s| s.to_string()).collect(), database: false, blocked: None, notes: vec![], restart: json!({}) }
+        Item {
+            id: id.into(),
+            name: format!("n{id}"),
+            image: "x".into(),
+            image_id: String::new(),
+            running: true,
+            project: project.map(Into::into),
+            volumes: vols.iter().map(|s| s.to_string()).collect(),
+            networks: nets.iter().map(|s| s.to_string()).collect(),
+            database: false,
+            blocked: None,
+            notes: vec![],
+            restart: json!({}),
+        }
     }
     #[test]
     fn groups_follow_dependencies() {
-        let items = vec![it("1", &["a"], &["bridge"], None), it("2", &["a"], &["bridge"], None), it("3", &[], &["bridge"], None), it("4", &[], &["net"], Some("p")), it("5", &[], &["net"], None), it("6", &[], &[], None)];
-        let raw = items.iter().map(|i| (i.id.clone(), if i.id == "6" { json!({"HostConfig": {"NetworkMode": "container:4"}}) } else { json!({}) })).collect();
+        let items = vec![
+            it("1", &["a"], &["bridge"], None),
+            it("2", &["a"], &["bridge"], None),
+            it("3", &[], &["bridge"], None),
+            it("4", &[], &["net"], Some("p")),
+            it("5", &[], &["net"], None),
+            it("6", &[], &[], None),
+        ];
+        let raw = items
+            .iter()
+            .map(|i| (i.id.clone(), if i.id == "6" { json!({"HostConfig": {"NetworkMode": "container:4"}}) } else { json!({}) }))
+            .collect();
         let g = group(items, &raw);
         let names: Vec<Vec<&str>> = g.iter().map(|g| g.items.iter().map(|i| i.id.as_str()).collect()).collect();
         assert_eq!(names, [vec!["3"], vec!["1", "2"], vec!["4", "5", "6"]]);
@@ -344,7 +423,12 @@ mod tests {
     }
     #[test]
     fn databases() {
-        assert!(is_database("mariadb:11") && is_database("ghcr.io/x/postgres-ha@sha256:0") && is_database("bitnami/mongodb") && !is_database("jellyfin/jellyfin"));
+        assert!(
+            is_database("mariadb:11")
+                && is_database("ghcr.io/x/postgres-ha@sha256:0")
+                && is_database("bitnami/mongodb")
+                && !is_database("jellyfin/jellyfin")
+        );
     }
     #[test]
     fn blocks_what_cannot_come_back() {

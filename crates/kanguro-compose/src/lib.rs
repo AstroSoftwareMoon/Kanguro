@@ -57,7 +57,11 @@ pub fn number(c: &Container) -> usize {
 
 /// Every container of a project, services in order.
 pub fn containers(e: &Engine, project: &str, oneoff: bool) -> Result<Vec<Container>> {
-    let mut v: Vec<Container> = e.containers()?.into_iter().filter(|c| label(c, L_PROJECT) == project && (oneoff || !label(c, L_ONEOFF).eq_ignore_ascii_case("true"))).collect();
+    let mut v: Vec<Container> = e
+        .containers()?
+        .into_iter()
+        .filter(|c| label(c, L_PROJECT) == project && (oneoff || !label(c, L_ONEOFF).eq_ignore_ascii_case("true")))
+        .collect();
     v.sort_by(|a, b| (label(a, L_SERVICE), number(a)).cmp(&(label(b, L_SERVICE), number(b))));
     Ok(v)
 }
@@ -105,14 +109,22 @@ impl Compose<'_> {
                 continue;
             }
             if is_external(&v) {
-                return Err(Error::NotFound(format!("network {name} declared as external, but could not be found. Create it with `kanguro network create {name}`")));
+                return Err(Error::NotFound(format!(
+                    "network {name} declared as external, but could not be found. Create it with `kanguro network create {name}`"
+                )));
             }
             self.ui.step(&format!("Network {name}"), "Creating");
-            let mut labels: StrMap = [(L_PROJECT.to_string(), self.p.name.clone()), ("com.docker.compose.network".into(), k.clone())].into();
+            let mut labels: StrMap =
+                [(L_PROJECT.to_string(), self.p.name.clone()), ("com.docker.compose.network".into(), k.clone())].into();
             labels.extend(v["labels"].as_object().into_iter().flatten().map(|(a, b)| (a.clone(), model::scalar(b))));
             let mut ipam = Ipam::default();
             for c in v["ipam"]["config"].as_array().into_iter().flatten() {
-                ipam.config.push(kanguro_net::IpamConfig { subnet: model::scalar(&c["subnet"]), gateway: model::scalar(&c["gateway"]), ip_range: model::scalar(&c["ip_range"]), auxiliary_addresses: None });
+                ipam.config.push(kanguro_net::IpamConfig {
+                    subnet: model::scalar(&c["subnet"]),
+                    gateway: model::scalar(&c["gateway"]),
+                    ip_range: model::scalar(&c["ip_range"]),
+                    auxiliary_addresses: None,
+                });
             }
             let n = self.e.nets.create(CreateNetwork {
                 name: name.clone(),
@@ -141,7 +153,12 @@ impl Compose<'_> {
             }
             let mut labels: StrMap = [(L_PROJECT.to_string(), self.p.name.clone()), ("com.docker.compose.volume".into(), k.clone())].into();
             labels.extend(v["labels"].as_object().into_iter().flatten().map(|(a, b)| (a.clone(), model::scalar(b))));
-            self.e.volumes.create(&name, v["driver"].as_str().unwrap_or(""), v["driver_opts"].as_object().into_iter().flatten().map(|(a, b)| (a.clone(), model::scalar(b))).collect(), labels)?;
+            self.e.volumes.create(
+                &name,
+                v["driver"].as_str().unwrap_or(""),
+                v["driver_opts"].as_object().into_iter().flatten().map(|(a, b)| (a.clone(), model::scalar(b))).collect(),
+                labels,
+            )?;
             self.ui.step(&format!("Volume {name}"), "Created");
         }
         Ok(())
@@ -152,7 +169,15 @@ impl Compose<'_> {
         if b.is_null() {
             return Ok(None);
         }
-        let map = |k: &str| -> BTreeMap<String, String> { b[k].as_object().into_iter().flatten().filter_map(|(k, v)| if v.is_null() { self.p.env.get(k).map(|v| (k.clone(), v.clone())) } else { Some((k.clone(), model::scalar(v))) }).collect() };
+        let map = |k: &str| -> BTreeMap<String, String> {
+            b[k].as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, v)| {
+                    if v.is_null() { self.p.env.get(k).map(|v| (k.clone(), v.clone())) } else { Some((k.clone(), model::scalar(v))) }
+                })
+                .collect()
+        };
         let ctx = model::scalar(&b["context"]);
         if ctx.contains("://") {
             return Err(Error::Unsupported(format!("service {n}: remote build contexts are not supported")));
@@ -210,12 +235,16 @@ impl Compose<'_> {
         for n in targets {
             let s = &self.p.services[n];
             let img = image_name(self.p, n);
-            if (s["image"].is_null() || (ignore_buildable && !s["build"].is_null())) || !seen.insert(img.clone()) || (missing && self.e.store.resolve(&img).is_ok()) {
+            if (s["image"].is_null() || (ignore_buildable && !s["build"].is_null()))
+                || !seen.insert(img.clone())
+                || (missing && self.e.store.resolve(&img).is_ok())
+            {
                 continue;
             }
             self.ui.step(&format!("Image {img}"), "Pulling");
             let plat = s["platform"].as_str().map(kanguro_image::registry::Platform::parse).transpose()?;
-            rt.block_on(kanguro_image::pull::pull(&self.e.store, &Reference::parse(&img)?, plat, None, self.ui.progress())).map_err(|e| e.ctx(format!("service {n}")))?;
+            rt.block_on(kanguro_image::pull::pull(&self.e.store, &Reference::parse(&img)?, plat, None, self.ui.progress()))
+                .map_err(|e| e.ctx(format!("service {n}")))?;
             self.ui.step(&format!("Image {img}"), "Pulled");
         }
         Ok(())
@@ -254,7 +283,10 @@ impl Compose<'_> {
         self.images(&order, o)?;
         self.ensure_networks(&order)?;
         self.ensure_volumes()?;
-        let orphans: Vec<Container> = containers(self.e, &self.p.name, false)?.into_iter().filter(|c| !self.p.services.contains_key(label(c, L_SERVICE)) && !self.p.disabled.contains(label(c, L_SERVICE))).collect();
+        let orphans: Vec<Container> = containers(self.e, &self.p.name, false)?
+            .into_iter()
+            .filter(|c| !self.p.services.contains_key(label(c, L_SERVICE)) && !self.p.disabled.contains(label(c, L_SERVICE)))
+            .collect();
         if !orphans.is_empty() {
             if o.remove_orphans {
                 for c in &orphans {
@@ -262,7 +294,10 @@ impl Compose<'_> {
                     self.ui.step(&format!("Container {}", c.name), "Removed");
                 }
             } else {
-                self.ui.step(&format!("Found orphan containers ({})", orphans.iter().map(|c| c.name.clone()).collect::<Vec<_>>().join(", ")), "Use --remove-orphans to clean them up");
+                self.ui.step(
+                    &format!("Found orphan containers ({})", orphans.iter().map(|c| c.name.clone()).collect::<Vec<_>>().join(", ")),
+                    "Use --remove-orphans to clean them up",
+                );
             }
         }
         // Services start as soon as what they depend on is ready.
@@ -289,7 +324,9 @@ impl Compose<'_> {
                             if !o.no_start {
                                 let required = self.p.services[n]["depends_on"][&d]["required"] != false;
                                 match self.wait_dep(n, &d, &c) {
-                                    Err(e) if !required => self.ui.step(&format!("Service {d}"), &format!("optional dependency of {n} not ready: {e}")),
+                                    Err(e) if !required => {
+                                        self.ui.step(&format!("Service {d}"), &format!("optional dependency of {n} not ready: {e}"))
+                                    }
                                     r => r?,
                                 }
                             }
@@ -315,7 +352,11 @@ impl Compose<'_> {
         }
         if o.wait {
             for n in &order {
-                let c = if self.of(n)?.first().is_some_and(|c| shim::health_config(c).is_some()) { "service_healthy" } else { "service_started" };
+                let c = if self.of(n)?.first().is_some_and(|c| shim::health_config(c).is_some()) {
+                    "service_healthy"
+                } else {
+                    "service_started"
+                };
                 self.wait_dep("up", n, c)?;
             }
         }
@@ -334,7 +375,12 @@ impl Compose<'_> {
                 match cond {
                     "service_completed_successfully" => match s.status {
                         Status::Exited if s.exit_code == 0 => break,
-                        Status::Exited => return Err(Error::Other(format!("service {dep:?} didn't complete successfully: exit {}. See `kanguro compose logs {dep}`", s.exit_code))),
+                        Status::Exited => {
+                            return Err(Error::Other(format!(
+                                "service {dep:?} didn't complete successfully: exit {}. See `kanguro compose logs {dep}`",
+                                s.exit_code
+                            )));
+                        }
                         _ => {}
                     },
                     "service_healthy" => {
@@ -343,14 +389,20 @@ impl Compose<'_> {
                             break;
                         }
                         if h == Some("unhealthy") {
-                            let last = s.health.as_ref().and_then(|h| h.log.last()).map(|l| l.output.trim().to_string()).unwrap_or_default();
-                            return Err(Error::Other(format!("dependency failed to start: container {} is unhealthy: {last}. See `kanguro compose logs {dep}`", c.name)));
+                            let last =
+                                s.health.as_ref().and_then(|h| h.log.last()).map(|l| l.output.trim().to_string()).unwrap_or_default();
+                            return Err(Error::Other(format!(
+                                "dependency failed to start: container {} is unhealthy: {last}. See `kanguro compose logs {dep}`",
+                                c.name
+                            )));
                         }
                         if !s.status.is_up() && s.status != Status::Restarting {
                             return Err(Error::Other(format!("dependency failed to start: container {} exited ({})", c.name, s.exit_code)));
                         }
                         if h.is_none() {
-                            return Err(Error::Invalid(format!("service {who} waits for {dep} to be healthy, but {dep} has no healthcheck")));
+                            return Err(Error::Invalid(format!(
+                                "service {who} waits for {dep} to be healthy, but {dep} has no healthcheck"
+                            )));
                         }
                     }
                     x => return Err(Error::Invalid(format!("unknown depends_on condition {x:?}"))),
@@ -428,7 +480,8 @@ impl Compose<'_> {
     /// deleted once the new one exists.
     fn recreate(&self, old: &Container, name: &str, mut b: CreateBody, o: &UpOptions) -> Result<String> {
         for m in old.mounts.iter().filter(|m| m.typ == "volume" && self.e.volumes.get(&m.name).is_ok_and(|v| v.is_anonymous())) {
-            let taken = b.host_config.binds.iter().flatten().any(|x| split_volume(x).is_some_and(|v| v.1 == m.destination)) || b.host_config.mounts.iter().flatten().any(|x| x.target == m.destination);
+            let taken = b.host_config.binds.iter().flatten().any(|x| split_volume(x).is_some_and(|v| v.1 == m.destination))
+                || b.host_config.mounts.iter().flatten().any(|x| x.target == m.destination);
             if !taken {
                 b.config.volumes.remove(&m.destination);
                 b.host_config.binds.get_or_insert_default().push(format!("{}:{}", m.name, m.destination));
@@ -454,11 +507,21 @@ impl Compose<'_> {
     fn hooks(&self, id: &str, h: &Value) -> Result<()> {
         for x in h.as_array().into_iter().flatten() {
             let r = client::ExecReq {
-                argv: if x["command"].is_array() { model::strings(&x["command"]) } else { kanguro_build::dockerfile::words(&model::scalar(&x["command"])) },
+                argv: if x["command"].is_array() {
+                    model::strings(&x["command"])
+                } else {
+                    kanguro_build::dockerfile::words(&model::scalar(&x["command"]))
+                },
                 user: model::scalar(&x["user"]),
                 cwd: model::scalar(&x["working_dir"]),
                 privileged: x["privileged"] == true,
-                env: x["environment"].as_object().into_iter().flatten().map(|(k, v)| format!("{k}={}", model::scalar(v))).chain(x["environment"].as_array().into_iter().flatten().map(model::scalar)).collect(),
+                env: x["environment"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, v)| format!("{k}={}", model::scalar(v)))
+                    .chain(x["environment"].as_array().into_iter().flatten().map(model::scalar))
+                    .collect(),
                 ..Default::default()
             };
             let what = r.argv.join(" ");
@@ -625,7 +688,12 @@ impl Compose<'_> {
             seen: BTreeMap<String, (std::time::SystemTime, u64)>,
         }
         fn scan(r: &Rule) -> BTreeMap<String, (std::time::SystemTime, u64)> {
-            fn go(root: &std::path::Path, rel: &str, ig: &kanguro_build::files::Ignore, out: &mut BTreeMap<String, (std::time::SystemTime, u64)>) {
+            fn go(
+                root: &std::path::Path,
+                rel: &str,
+                ig: &kanguro_build::files::Ignore,
+                out: &mut BTreeMap<String, (std::time::SystemTime, u64)>,
+            ) {
                 let p = if rel.is_empty() { root.to_path_buf() } else { root.join(rel) };
                 let Ok(m) = std::fs::metadata(&p) else { return };
                 if !rel.is_empty() && (ig.hides(rel) || rel == ".git") {
@@ -685,13 +753,24 @@ impl Compose<'_> {
                     for c in self.of(&r.svc)? {
                         if r.action.starts_with("sync") {
                             for f in &changed {
-                                let dst = if f.is_empty() { std::path::PathBuf::from(&r.target) } else { std::path::Path::new(&r.target).join(f) };
+                                let dst = if f.is_empty() {
+                                    std::path::PathBuf::from(&r.target)
+                                } else {
+                                    std::path::Path::new(&r.target).join(f)
+                                };
                                 let src = if f.is_empty() { r.path.clone() } else { r.path.join(f) };
                                 let parent = dst.parent().unwrap_or(std::path::Path::new("/")).display().to_string();
                                 let mut tar = Vec::new();
                                 cp::pack_local(&src, std::path::Path::new(dst.file_name().unwrap_or_default()), &mut tar)?;
                                 if let Err(Error::NotFound(_)) = self.e.copy_in(&c.id, &parent, &tar[..], false) {
-                                    let x = self.e.exec_create(&c.id, client::ExecReq { argv: vec!["mkdir".into(), "-p".into(), parent.clone()], user: "0".into(), ..Default::default() })?;
+                                    let x = self.e.exec_create(
+                                        &c.id,
+                                        client::ExecReq {
+                                            argv: vec!["mkdir".into(), "-p".into(), parent.clone()],
+                                            user: "0".into(),
+                                            ..Default::default()
+                                        },
+                                    )?;
                                     self.e.exec_start(&x, None, |_| {})?;
                                     self.e.exec_wait(&x)?;
                                     self.e.copy_in(&c.id, &parent, &tar[..], false)?;
@@ -699,7 +778,10 @@ impl Compose<'_> {
                             }
                             for f in &gone {
                                 let p = std::path::Path::new(&r.target).join(f).display().to_string();
-                                let x = self.e.exec_create(&c.id, client::ExecReq { argv: vec!["rm".into(), "-rf".into(), p], user: "0".into(), ..Default::default() })?;
+                                let x = self.e.exec_create(
+                                    &c.id,
+                                    client::ExecReq { argv: vec!["rm".into(), "-rf".into(), p], user: "0".into(), ..Default::default() },
+                                )?;
                                 self.e.exec_start(&x, None, |_| {})?;
                             }
                         }

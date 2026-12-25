@@ -17,7 +17,9 @@ pub fn glob(p: &str, s: &str) -> bool {
             Some('*') => (0..=s.len()).any(|i| seg(&p[1..], &s[i..])),
             Some('?') => !s.is_empty() && seg(&p[1..], &s[1..]),
             Some('[') => {
-                let Some(end) = p.iter().position(|c| *c == ']').filter(|e| *e > 1) else { return s.first() == Some(&'[') && seg(&p[1..], &s[1..]) };
+                let Some(end) = p.iter().position(|c| *c == ']').filter(|e| *e > 1) else {
+                    return s.first() == Some(&'[') && seg(&p[1..], &s[1..]);
+                };
                 let Some(&c) = s.first() else { return false };
                 let (neg, set) = if p[1] == '^' || p[1] == '!' { (true, &p[2..end]) } else { (false, &p[1..end]) };
                 let mut hit = false;
@@ -54,11 +56,22 @@ pub struct Ignore(Vec<(bool, String)>);
 impl Ignore {
     pub fn load(ctx: &Path, dockerfile: &Path) -> Self {
         let own = PathBuf::from(format!("{}.dockerignore", dockerfile.display()));
-        let t = fs::read_to_string(own).or_else(|_| fs::read_to_string(ctx.join(".containerignore"))).or_else(|_| fs::read_to_string(ctx.join(".dockerignore"))).unwrap_or_default();
+        let t = fs::read_to_string(own)
+            .or_else(|_| fs::read_to_string(ctx.join(".containerignore")))
+            .or_else(|_| fs::read_to_string(ctx.join(".dockerignore")))
+            .unwrap_or_default();
         Self::parse(&t)
     }
     pub fn parse(t: &str) -> Self {
-        Self(t.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| l.strip_prefix('!').map_or((false, l), |x| (true, x.trim()))).map(|(n, p)| (n, p.trim_matches('/').to_string())).filter(|(_, p)| !p.is_empty()).collect())
+        Self(
+            t.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .map(|l| l.strip_prefix('!').map_or((false, l), |x| (true, x.trim())))
+                .map(|(n, p)| (n, p.trim_matches('/').to_string()))
+                .filter(|(_, p)| !p.is_empty())
+                .collect(),
+        )
     }
     /// The last matching rule wins; a rule for a folder covers what is inside.
     pub fn hides(&self, rel: &str) -> bool {
@@ -120,7 +133,13 @@ pub fn select(root: &Path, pattern: &str, ignore: &Ignore) -> Result<Vec<Item>> 
                 continue;
             }
             let Ok(d) = resolve_in_root(root, Path::new(base)) else { continue };
-            let mut names: Vec<String> = fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| glob(comp, n)).collect();
+            let mut names: Vec<String> = fs::read_dir(d)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| glob(comp, n))
+                .collect();
             names.sort();
             next.extend(names.into_iter().map(|n| if base.is_empty() { n } else { format!("{base}/{n}") }));
         }
@@ -194,9 +213,14 @@ pub struct CopyOpts {
 /// Copy items into `root` at `dest` with COPY's rules. `rootfs` is a mounted
 /// container filesystem: every path is resolved inside it.
 pub fn copy(items: &[Item], ignore: &Ignore, rootfs: &Path, dest: &str, o: &CopyOpts) -> Result<()> {
-    let into_dir = dest.ends_with('/') || dest.ends_with("/.") || items.len() > 1 || resolve_in_root(rootfs, Path::new(dest)).is_ok_and(|p| p.is_dir());
+    let into_dir = dest.ends_with('/')
+        || dest.ends_with("/.")
+        || items.len() > 1
+        || resolve_in_root(rootfs, Path::new(dest)).is_ok_and(|p| p.is_dir());
     if items.len() > 1 && !dest.ends_with('/') && !resolve_in_root(rootfs, Path::new(dest)).is_ok_and(|p| p.is_dir()) {
-        return Err(Error::Invalid(format!("when using COPY with more than one source file, the destination must be a directory and end with a / ({dest:?})")));
+        return Err(Error::Invalid(format!(
+            "when using COPY with more than one source file, the destination must be a directory and end with a / ({dest:?})"
+        )));
     }
     for i in items {
         if i.is_dir {
@@ -207,7 +231,12 @@ pub fn copy(items: &[Item], ignore: &Ignore, rootfs: &Path, dest: &str, o: &Copy
         let archive = o.unpack && is_archive(&i.path);
         if archive {
             let d = mkdir_owned(rootfs, Path::new(dest), o)?;
-            let x = kanguro_image::layer::ExtractOpts { whiteouts: kanguro_image::layer::Whiteouts::Keep, chown: true, allow_devices: false, owner: o.owner };
+            let x = kanguro_image::layer::ExtractOpts {
+                whiteouts: kanguro_image::layer::Whiteouts::Keep,
+                chown: true,
+                allow_devices: false,
+                owner: o.owner,
+            };
             kanguro_image::layer::extract(File::open(&i.path)?, &d, &x)?;
             continue;
         }
@@ -228,7 +257,11 @@ fn is_archive(p: &Path) -> bool {
     }
     if h.starts_with(&[0x1f, 0x8b]) || h.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
         let mut x = Vec::new();
-        return File::open(p).ok().and_then(|f| kanguro_image::layer::decompress(f).ok()).is_some_and(|r| r.take(512).read_to_end(&mut x).is_ok()) && tar(&x);
+        return File::open(p)
+            .ok()
+            .and_then(|f| kanguro_image::layer::decompress(f).ok())
+            .is_some_and(|r| r.take(512).read_to_end(&mut x).is_ok())
+            && tar(&x);
     }
     false
 }
@@ -294,14 +327,33 @@ mod tests {
     use super::*;
     #[test]
     fn globs() {
-        for (p, s, x) in [("*.js", "a.js", true), ("*.js", "d/a.js", false), ("**/*.js", "d/e/a.js", true), ("**/*.js", "a.js", true), ("a/**", "a/b/c", true), ("h?me", "home", true), ("[a-c]x", "bx", true), ("[^a]x", "ax", false), ("a", "ab", false), ("a[", "a[", true)] {
+        for (p, s, x) in [
+            ("*.js", "a.js", true),
+            ("*.js", "d/a.js", false),
+            ("**/*.js", "d/e/a.js", true),
+            ("**/*.js", "a.js", true),
+            ("a/**", "a/b/c", true),
+            ("h?me", "home", true),
+            ("[a-c]x", "bx", true),
+            ("[^a]x", "ax", false),
+            ("a", "ab", false),
+            ("a[", "a[", true),
+        ] {
             assert_eq!(glob(p, s), x, "{p} {s}");
         }
     }
     #[test]
     fn dockerignore() {
         let i = Ignore::parse("# c\nnode_modules\n*.log\n!keep.log\n/dist/\n**/tmp\n");
-        for (p, x) in [("node_modules/a/b", true), ("src/node_modules", false), ("x.log", true), ("keep.log", false), ("dist/a", true), ("a/b/tmp/c", true), ("src/a", false)] {
+        for (p, x) in [
+            ("node_modules/a/b", true),
+            ("src/node_modules", false),
+            ("x.log", true),
+            ("keep.log", false),
+            ("dist/a", true),
+            ("a/b/tmp/c", true),
+            ("src/a", false),
+        ] {
             assert_eq!(i.hides(p), x, "{p}");
         }
     }

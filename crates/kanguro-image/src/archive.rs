@@ -109,7 +109,11 @@ pub fn load(store: &Store, src: impl Read, progress: &dyn Progress) -> Result<Ve
                 k => n += k,
             }
         }
-        let is_layer = head.starts_with(&[0x1f, 0x8b]) || head.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) || &head[257..262] == b"ustar" || name.ends_with("layer.tar") || (n == 512 && head.iter().all(|b| *b == 0));
+        let is_layer = head.starts_with(&[0x1f, 0x8b])
+            || head.starts_with(&[0x28, 0xb5, 0x2f, 0xfd])
+            || &head[257..262] == b"ustar"
+            || name.ends_with("layer.tar")
+            || (n == 512 && head.iter().all(|b| *b == 0));
         let size = e.size();
         let full = io::Cursor::new(head[..n].to_vec()).chain(&mut e);
         if is_layer {
@@ -143,7 +147,15 @@ pub fn load(store: &Store, src: impl Read, progress: &dyn Progress) -> Result<Ve
         }
         let id = store.put_blob(cfg_raw)?;
         let refs: Vec<Reference> = names.iter().filter_map(|n| Reference::parse(n).ok()).filter(|r| r.tag.is_some()).collect();
-        let img = Image { id, repo_digests: digests.into_iter().collect(), layers: lrs, manifest: None, size: 0, parent: None, last_tagged: None };
+        let img = Image {
+            id,
+            repo_digests: digests.into_iter().collect(),
+            layers: lrs,
+            manifest: None,
+            size: 0,
+            parent: None,
+            last_tagged: None,
+        };
         let img = store.put_image(img, &refs)?;
         match out.iter_mut().find(|(i, _)| i.id == img.id) {
             Some((_, n)) => n.extend(names),
@@ -167,8 +179,15 @@ pub fn load(store: &Store, src: impl Read, progress: &dyn Progress) -> Result<Ve
     } else if let Some(ix) = json_files.get("/index.json") {
         let ix: Index = serde_json::from_slice(ix).ctx("index.json")?;
         for d in &ix.manifests {
-            let name = d.annotations.as_ref().and_then(|a| a.get("io.containerd.image.name").or_else(|| a.get("org.opencontainers.image.ref.name"))).and_then(|v| v.as_str()).map(str::to_string);
-            let get = |dg: &Digest| json_files.get(&format!("/blobs/sha256/{}", dg.hex())).ok_or_else(|| Error::Invalid(format!("archive has no blob {dg}")));
+            let name = d
+                .annotations
+                .as_ref()
+                .and_then(|a| a.get("io.containerd.image.name").or_else(|| a.get("org.opencontainers.image.ref.name")))
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let get = |dg: &Digest| {
+                json_files.get(&format!("/blobs/sha256/{}", dg.hex())).ok_or_else(|| Error::Invalid(format!("archive has no blob {dg}")))
+            };
             let mut raw = get(&d.digest)?;
             if let Ok(nested) = serde_json::from_slice::<Index>(raw) {
                 raw = get(&nested.select(&Platform::host())?.digest)?;
@@ -271,7 +290,11 @@ pub fn save(store: &Store, names: &[String], out: impl Write) -> Result<()> {
         }
         manifests.push(json!({"Config": cfg_path, "RepoTags": if tags.is_empty() { Value::Null } else { json!(tags) }, "Layers": paths}));
     }
-    put(&mut b, "index.json", &serde_json::to_vec(&json!({"schemaVersion": 2, "mediaType": crate::registry::MT_OCI_INDEX, "manifests": index}))?)?;
+    put(
+        &mut b,
+        "index.json",
+        &serde_json::to_vec(&json!({"schemaVersion": 2, "mediaType": crate::registry::MT_OCI_INDEX, "manifests": index}))?,
+    )?;
     put(&mut b, "manifest.json", &serde_json::to_vec(&manifests)?)?;
     put(&mut b, "oci-layout", br#"{"imageLayoutVersion":"1.0.0"}"#)?;
     b.into_inner()?.flush()?;
@@ -279,7 +302,13 @@ pub fn save(store: &Store, names: &[String], out: impl Write) -> Result<()> {
 }
 
 /// Turn a filesystem tarball into a single-layer image.
-pub fn import(store: &Store, src: impl Read, name: Option<&Reference>, message: Option<&str>, config: Option<crate::ContainerConfig>) -> Result<Image> {
+pub fn import(
+    store: &Store,
+    src: impl Read,
+    name: Option<&Reference>,
+    message: Option<&str>,
+    config: Option<crate::ContainerConfig>,
+) -> Result<Image> {
     let _guard = store.in_use()?;
     let l = ingest_layer(store, src)?;
     let now = chrono::Utc::now().to_rfc3339();
@@ -289,7 +318,11 @@ pub fn import(store: &Store, src: impl Read, name: Option<&Reference>, message: 
         os: "linux".into(),
         config: config.unwrap_or_default(),
         rootfs: crate::config::RootFs { typ: "layers".into(), diff_ids: vec![l.diff_id.clone()] },
-        history: vec![crate::History { created: Some(now), comment: Some(message.unwrap_or("Imported from -").into()), ..Default::default() }],
+        history: vec![crate::History {
+            created: Some(now),
+            comment: Some(message.unwrap_or("Imported from -").into()),
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let id = store.put_blob(&serde_json::to_vec(&cfg)?)?;

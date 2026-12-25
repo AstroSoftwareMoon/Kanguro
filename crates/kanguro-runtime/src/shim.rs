@@ -176,7 +176,8 @@ fn run(id: &str) -> Result<()> {
     let mut private_ns = false;
     if !shared {
         nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNS).ctx("private mount namespace")?;
-        nix::mount::mount(None::<&str>, "/", None::<&str>, nix::mount::MsFlags::MS_REC | nix::mount::MsFlags::MS_SLAVE, None::<&str>).ctx("private mount namespace")?;
+        nix::mount::mount(None::<&str>, "/", None::<&str>, nix::mount::MsFlags::MS_REC | nix::mount::MsFlags::MS_SLAVE, None::<&str>)
+            .ctx("private mount namespace")?;
         private_ns = true;
     }
     let mut st = eng.raw_state(id);
@@ -206,7 +207,11 @@ fn run(id: &str) -> Result<()> {
     });
     shim.protect_exe();
     listener.set_nonblocking(true)?;
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(4).thread_keep_alive(Duration::from_secs(1)).build()?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(4)
+        .thread_keep_alive(Duration::from_secs(1))
+        .build()?;
     tokio::task::LocalSet::new().block_on(&rt, async move {
         let l = tokio::net::UnixListener::from_std(listener)?;
         let s = shim.clone();
@@ -288,7 +293,14 @@ impl Shim {
         let ok = fs::create_dir_all(&d).is_ok()
             && (f.exists() || File::create(&f).is_ok())
             && mount(Some("/proc/self/exe"), &f, None::<&str>, MsFlags::MS_BIND, None::<&str>).is_ok()
-            && mount(None::<&str>, &f, None::<&str>, MsFlags::MS_REMOUNT | MsFlags::MS_BIND | MsFlags::MS_RDONLY | MsFlags::MS_NOSUID | MsFlags::MS_NODEV, None::<&str>).is_ok();
+            && mount(
+                None::<&str>,
+                &f,
+                None::<&str>,
+                MsFlags::MS_REMOUNT | MsFlags::MS_BIND | MsFlags::MS_RDONLY | MsFlags::MS_NOSUID | MsFlags::MS_NODEV,
+                None::<&str>,
+            )
+            .is_ok();
         if ok {
             *self.exe.borrow_mut() = f;
         }
@@ -399,7 +411,13 @@ impl Shim {
 
     fn add_client(&self, r: &AttachReq) -> (Rc<Client>, mpsc::Receiver<(u8, Bytes)>) {
         let (tx, rx) = mpsc::channel(CLIENT_QUEUE);
-        let c = Rc::new(Client { tx, stdout: r.stdout && r.stream, stderr: r.stderr && r.stream, gone: Cell::new(false), done: Rc::new(Notify::new()) });
+        let c = Rc::new(Client {
+            tx,
+            stdout: r.stdout && r.stream,
+            stderr: r.stderr && r.stream,
+            gone: Cell::new(false),
+            done: Rc::new(Notify::new()),
+        });
         if r.stream {
             self.clients.borrow_mut().push(c.clone());
         }
@@ -430,10 +448,15 @@ impl Shim {
             if r.logs {
                 let mut out = Vec::new();
                 let o = logs::ReadOpts { stdout: r.stdout, stderr: r.stderr, ..Default::default() };
-                let _ = logs::read(&log, &o, || false, |e, b| {
-                    frame(&mut out, tty, 1 + e as u8, b);
-                    Ok(())
-                });
+                let _ = logs::read(
+                    &log,
+                    &o,
+                    || false,
+                    |e, b| {
+                        frame(&mut out, tty, 1 + e as u8, b);
+                        Ok(())
+                    },
+                );
                 if fd.write_all(&out).await.is_err() {
                     cl.gone.set(true);
                 }
@@ -445,7 +468,9 @@ impl Shim {
                         out.clear();
                         frame(&mut out, tty, k, &b);
                         // Join what is already waiting: fewer writes under load.
-                        while out.len() < CHUNK * 2 && let Ok((k, b)) = rx.try_recv() {
+                        while out.len() < CHUNK * 2
+                            && let Ok((k, b)) = rx.try_recv()
+                        {
                             if k == 0 {
                                 rx.close();
                                 break;
@@ -471,7 +496,15 @@ impl Shim {
     }
 
     /// Copy a client's input to a process. Returns true on the detach keys.
-    async fn pump_input(&self, fd: &Fd, left: Vec<u8>, tty: bool, keys: Option<&str>, sink: impl Fn() -> Option<Input>, cl: &Client) -> bool {
+    async fn pump_input(
+        &self,
+        fd: &Fd,
+        left: Vec<u8>,
+        tty: bool,
+        keys: Option<&str>,
+        sink: impl Fn() -> Option<Input>,
+        cl: &Client,
+    ) -> bool {
         let seq = if tty { detach_sequence(keys) } else { vec![] };
         let mut matched = 0;
         let mut buf = vec![0u8; CHUNK];
@@ -511,7 +544,9 @@ impl Shim {
             }
         }
         // End of input closes the process' stdin when it was opened for one use.
-        if self.eng.container(&self.id).is_ok_and(|c| c.config.stdin_once) && let Some(s) = sink() {
+        if self.eng.container(&self.id).is_ok_and(|c| c.config.stdin_once)
+            && let Some(s) = sink()
+        {
             let _ = s.0.send(None).await;
         }
         false
@@ -524,7 +559,8 @@ impl Shim {
     /// foreground consoles apply backpressure, like a pipe.
     async fn broadcast(&self, kind: u8, b: &Bytes, nonblocking: bool, patient: bool) {
         self.clients.borrow_mut().retain(|c| !c.gone.get());
-        let list: Vec<_> = self.clients.borrow().iter().filter(|c| kind == 0 || (kind == 1 && c.stdout) || (kind == 2 && c.stderr)).cloned().collect();
+        let list: Vec<_> =
+            self.clients.borrow().iter().filter(|c| kind == 0 || (kind == 1 && c.stdout) || (kind == 2 && c.stderr)).cloned().collect();
         for c in list {
             match c.tx.try_send((kind, b.clone())) {
                 Ok(()) => {}
@@ -603,7 +639,11 @@ impl Shim {
             let again = !self.stopping.get()
                 && match c.host_config.restart_policy.name.as_str() {
                     "always" | "unless-stopped" => true,
-                    "on-failure" => code != 0 && (c.host_config.restart_policy.maximum_retry_count == 0 || (n as i64) < c.host_config.restart_policy.maximum_retry_count),
+                    "on-failure" => {
+                        code != 0
+                            && (c.host_config.restart_policy.maximum_retry_count == 0
+                                || (n as i64) < c.host_config.restart_policy.maximum_retry_count)
+                    }
                     _ => false,
                 };
             if !again {
@@ -611,7 +651,8 @@ impl Shim {
                 return self.finish(&c, code, Some(oom)).await;
             }
             // A container that ran for a while starts over with a short delay.
-            delay = if t0.elapsed() > Duration::from_secs(10) { Duration::from_millis(100) } else { (delay * 2).min(Duration::from_secs(60)) };
+            delay =
+                if t0.elapsed() > Duration::from_secs(10) { Duration::from_millis(100) } else { (delay * 2).min(Duration::from_secs(60)) };
             {
                 let mut s = self.st.borrow_mut();
                 s.status = Status::Restarting;
@@ -637,13 +678,15 @@ impl Shim {
 
     fn fail_start(&self, c: &Container, e: &Error) {
         let msg = e.to_string();
-        let code = if msg.contains("not found in $PATH") || msg.contains("no such file") || msg.contains("No such file") || msg.contains("ENOENT") {
-            127
-        } else if msg.contains("ermission denied") || msg.contains("EACCES") {
-            126
-        } else {
-            128
-        };
+        let code =
+            if msg.contains("not found in $PATH") || msg.contains("no such file") || msg.contains("No such file") || msg.contains("ENOENT")
+            {
+                127
+            } else if msg.contains("ermission denied") || msg.contains("EACCES") {
+                126
+            } else {
+                128
+            };
         {
             let mut s = self.st.borrow_mut();
             s.error = msg.clone();
@@ -660,7 +703,8 @@ impl Shim {
         {
             let mut s = self.st.borrow_mut();
             // A container that never started stays "created", as in Docker.
-            s.status = if started || s.status == Status::Restarting || s.finished_at != ZERO_TIME { Status::Exited } else { Status::Created };
+            s.status =
+                if started || s.status == Status::Restarting || s.finished_at != ZERO_TIME { Status::Exited } else { Status::Created };
             s.pid = 0;
             s.exit_code = code;
             s.shim_pid = 0;
@@ -681,7 +725,9 @@ impl Shim {
         }
         self.exited.send_replace(Some(code));
         self.close_clients().await;
-        if c.host_config.auto_remove && let Err(e) = self.eng.remove_files(c, true) {
+        if c.host_config.auto_remove
+            && let Err(e) = self.eng.remove_files(c, true)
+        {
             eprintln!("removing {}: {e}", c.name);
         }
         code
@@ -756,7 +802,9 @@ impl Shim {
             let binder = self.eng.binder()?;
             for m in self.eng.wanted_ports(c)? {
                 let mut m = m;
-                if m.host_ip.is_none() && let Ok(n) = nets.get(names.first().map(|x| x.0.as_str()).unwrap_or("bridge")) {
+                if m.host_ip.is_none()
+                    && let Ok(n) = nets.get(names.first().map(|x| x.0.as_str()).unwrap_or("bridge"))
+                {
                     m.host_ip = n.host_binding();
                 }
                 let (m, socks) = proxy::bind_mapping(&m, binder.as_ref())?;
@@ -766,7 +814,13 @@ impl Shim {
             for (i, (name, s)) in names.iter().enumerate() {
                 let n = nets.get(name)?;
                 let ipam = s.ipam_config.clone().unwrap_or_default();
-                let ip = |v: &str| if v.is_empty() { Ok(None) } else { v.parse::<std::net::IpAddr>().map(Some).map_err(|_| Error::Invalid(format!("invalid IP address {v:?}"))) };
+                let ip = |v: &str| {
+                    if v.is_empty() {
+                        Ok(None)
+                    } else {
+                        v.parse::<std::net::IpAddr>().map(Some).map_err(|_| Error::Invalid(format!("invalid IP address {v:?}")))
+                    }
+                };
                 let mut aliases = s.aliases.clone().unwrap_or_default();
                 aliases.push(c.config.hostname.clone());
                 let ep = nets.attach(
@@ -778,7 +832,9 @@ impl Shim {
                         ifname: format!("eth{i}"),
                         ipv4: ip(&ipam.ipv4_address)?.and_then(|a| if let std::net::IpAddr::V4(a) = a { Some(a) } else { None }),
                         ipv6: ip(&ipam.ipv6_address)?.and_then(|a| if let std::net::IpAddr::V6(a) = a { Some(a) } else { None }),
-                        mac: Some(s.mac_address.clone()).filter(|m| !m.is_empty()).or_else(|| c.config.mac_address.clone().filter(|m| !m.is_empty() && i == 0)),
+                        mac: Some(s.mac_address.clone())
+                            .filter(|m| !m.is_empty())
+                            .or_else(|| c.config.mac_address.clone().filter(|m| !m.is_empty() && i == 0)),
                         aliases,
                         ports: if i == 0 { e.ports.clone() } else { vec![] },
                         default_route: i == 0,
@@ -835,7 +891,8 @@ impl Shim {
         let ns = self.eng.paths.netns(id);
         let users = self.eng.containers().unwrap_or_default();
         let used = users.iter().filter(|o| o.id != self.id).any(|o| {
-            let owner = o.id == id || o.net_mode().strip_prefix("container:").is_some_and(|x| x == id || users.iter().any(|f| f.id == id && f.name == x));
+            let owner = o.id == id
+                || o.net_mode().strip_prefix("container:").is_some_and(|x| x == id || users.iter().any(|f| f.id == id && f.name == x));
             owner && self.eng.raw_state(&o.id).status.is_up()
         });
         if ns.exists() && !used {
@@ -862,7 +919,9 @@ impl Shim {
         let _ = fs::remove_dir_all(self.eng.paths.oci_root().join(&self.id));
         let _ = fs::remove_dir_all(self.eng.paths.bundle(&self.id));
         let merged = self.dir.join("merged");
-        if kanguro_image::overlay::is_mounted(&merged) && let Err(e) = kanguro_image::overlay::unmount(&merged) {
+        if kanguro_image::overlay::is_mounted(&merged)
+            && let Err(e) = kanguro_image::overlay::unmount(&merged)
+        {
             eprintln!("{e}");
         }
         let _ = fs::remove_dir_all(self.dir.join("work"));
@@ -891,7 +950,11 @@ impl Shim {
         }
         let m = fs::read_to_string(&log).unwrap_or_default();
         self.reap_strays();
-        Err(Error::Invalid(if m.is_empty() { format!("the OCI runtime ended with {st}") } else { explain_oci(&m, &self.dir.join("merged")) }))
+        Err(Error::Invalid(if m.is_empty() {
+            format!("the OCI runtime ended with {st}")
+        } else {
+            explain_oci(&m, &self.dir.join("merged"))
+        }))
     }
 
     async fn start_process(self: &Rc<Self>, c: &Container, env: &Environment) -> Result<Proc> {
@@ -908,7 +971,11 @@ impl Shim {
                 Some(o) => {
                     let o = self.eng.find(o)?;
                     let st = self.eng.state(&o.id);
-                    if st.pid == 0 { Err(Error::Conflict(format!("cannot join namespaces of a non running container: {}", o.name))) } else { Ok(Some(st.pid)) }
+                    if st.pid == 0 {
+                        Err(Error::Conflict(format!("cannot join namespaces of a non running container: {}", o.name)))
+                    } else {
+                        Ok(Some(st.pid))
+                    }
                 }
                 None => Ok(None),
             }
@@ -946,7 +1013,8 @@ impl Shim {
         let tty = c.config.tty;
         let mut io = self.stdio(tty, c.config.open_stdin, true, &bundle, "console.sock")?;
         let pidf = bundle.join("pid");
-        let mut args = vec!["create".to_string(), "--bundle".into(), bundle.display().to_string(), "--pid-file".into(), pidf.display().to_string()];
+        let mut args =
+            vec!["create".to_string(), "--bundle".into(), bundle.display().to_string(), "--pid-file".into(), pidf.display().to_string()];
         if tty {
             args.extend(["--console-socket".into(), bundle.join("console.sock").display().to_string()]);
         }
@@ -1000,7 +1068,12 @@ impl Shim {
             // directory descriptor makes the length irrelevant.
             let dir = File::open(bundle)?;
             let l = StdListener::bind(format!("/proc/self/fd/{}/{sock}", dir.as_raw_fd())).ctx("console socket")?;
-            return Ok(Io { child: Some([Stdio::null(), Stdio::null(), Stdio::null()]), console: Some(l), want_stdin: stdin, ..Default::default() });
+            return Ok(Io {
+                child: Some([Stdio::null(), Stdio::null(), Stdio::null()]),
+                console: Some(l),
+                want_stdin: stdin,
+                ..Default::default()
+            });
         }
         use nix::fcntl::OFlag;
         let pipe = || nix::unistd::pipe2(OFlag::O_CLOEXEC);
@@ -1230,7 +1303,13 @@ impl Shim {
                 let (s, fd, keys, left, input) = (s.clone(), fd.clone(), r.detach_keys.clone(), r.leftover.clone(), p.io.input.take());
                 let tty = r.tty;
                 spawn_local(async move {
-                    let cl = Client { tx: mpsc::channel(1).0, stdout: false, stderr: false, gone: Cell::new(false), done: Rc::new(Notify::new()) };
+                    let cl = Client {
+                        tx: mpsc::channel(1).0,
+                        stdout: false,
+                        stderr: false,
+                        gone: Cell::new(false),
+                        done: Rc::new(Notify::new()),
+                    };
                     let sink = input.clone();
                     if s.pump_input(&fd, left, tty, keys.as_deref(), || input.clone(), &cl).await {
                         let _ = nix::sys::socket::shutdown(fd.0.as_raw_fd(), nix::sys::socket::Shutdown::Both);
@@ -1285,17 +1364,29 @@ impl Shim {
         let mut p: Value = kanguro_image::fsutil::read_json::<Value>(&bundle.join("config.json"))?["process"].clone();
         let init = self.st.borrow().pid;
         if !r.user.is_empty() || !c.config.user.is_empty() {
-            let u = crate::users::resolve(&PathBuf::from(format!("/proc/{init}/root")), if r.user.is_empty() { &c.config.user } else { &r.user }, c.host_config.group_add.as_deref().unwrap_or_default())?;
+            let u = crate::users::resolve(
+                &PathBuf::from(format!("/proc/{init}/root")),
+                if r.user.is_empty() { &c.config.user } else { &r.user },
+                c.host_config.group_add.as_deref().unwrap_or_default(),
+            )?;
             p["user"] = json!({"uid": u.uid, "gid": u.gid, "additionalGids": u.groups});
-            if !r.user.is_empty() && let Some(env) = p["env"].as_array_mut() {
+            if !r.user.is_empty()
+                && let Some(env) = p["env"].as_array_mut()
+            {
                 env.retain(|e| !e.as_str().is_some_and(|e| e.starts_with("HOME=")));
                 env.push(json!(format!("HOME={}", u.home)));
             }
         }
         let h = &c.host_config;
-        let caps = crate::security::capabilities(h.cap_add.as_deref().unwrap_or_default(), h.cap_drop.as_deref().unwrap_or_default(), h.privileged || r.privileged)?;
+        let caps = crate::security::capabilities(
+            h.cap_add.as_deref().unwrap_or_default(),
+            h.cap_drop.as_deref().unwrap_or_default(),
+            h.privileged || r.privileged,
+        )?;
         p["capabilities"] = spec::caps_json(&caps, p["user"]["uid"].as_u64().unwrap_or(0) as u32);
-        if r.privileged && let Some(o) = p.as_object_mut() {
+        if r.privileged
+            && let Some(o) = p.as_object_mut()
+        {
             o.remove("apparmorProfile");
         }
         if let Some(env) = p["env"].as_array_mut() {
@@ -1317,7 +1408,14 @@ impl Shim {
         let (pf, pidf, sock) = (bundle.join(format!("x-{tag}.json")), bundle.join(format!("x-{tag}.pid")), format!("x-{tag}.sock"));
         fs::write(&pf, serde_json::to_vec(&p)?)?;
         let mut io = self.stdio(r.tty, r.stdin, true, &bundle, &sock)?;
-        let mut args = vec!["exec".to_string(), "--detach".into(), "--process".into(), pf.display().to_string(), "--pid-file".into(), pidf.display().to_string()];
+        let mut args = vec![
+            "exec".to_string(),
+            "--detach".into(),
+            "--process".into(),
+            pf.display().to_string(),
+            "--pid-file".into(),
+            pidf.display().to_string(),
+        ];
         if r.tty {
             args.extend(["--console-socket".into(), bundle.join(&sock).display().to_string()]);
         }
@@ -1432,7 +1530,9 @@ impl Shim {
         let flags = WaitPidFlag::WNOHANG | WaitPidFlag::WNOWAIT | WaitPidFlag::WEXITED;
         for _ in 0..1000 {
             match waitid(Id::All, flags) {
-                Ok(WaitStatus::Exited(p, _) | WaitStatus::Signaled(p, ..)) if !self.tracked.borrow().contains(&p.as_raw()) => drop(waitpid(p, Some(WaitPidFlag::WNOHANG))),
+                Ok(WaitStatus::Exited(p, _) | WaitStatus::Signaled(p, ..)) if !self.tracked.borrow().contains(&p.as_raw()) => {
+                    drop(waitpid(p, Some(WaitPidFlag::WNOHANG)))
+                }
                 _ => break,
             }
         }
@@ -1474,7 +1574,9 @@ impl Io {
         let mut iov = [IoSliceMut::new(&mut b)];
         let m = recvmsg::<()>(s.as_raw_fd(), &mut iov, Some(&mut cm), MsgFlags::MSG_CMSG_CLOEXEC)?;
         for c in m.cmsgs()? {
-            if let ControlMessageOwned::ScmRights(v) = c && let Some(fd) = v.first() {
+            if let ControlMessageOwned::ScmRights(v) = c
+                && let Some(fd) = v.first()
+            {
                 // SAFETY: the kernel just installed this descriptor for us.
                 let fd = Rc::new(Fd::new(unsafe { OwnedFd::from_raw_fd(*fd) })?);
                 if self.want_stdin {

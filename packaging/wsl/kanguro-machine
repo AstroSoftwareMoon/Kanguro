@@ -1,0 +1,17 @@
+#!/bin/sh
+# Life of the Kanguro machine inside WSL 2. Called by wsl.conf and kanguro.exe.
+run=/run/kanguro; mkdir -p "$run"
+up() { [ -S "$run/kanguro.sock" ] && kanguro ps -q >/dev/null 2>&1; }
+case "${1:-}" in
+boot)
+  # WSL has no service manager here: one loop is enough. flock avoids a second one.
+  exec 9>"$run/boot.lock"; flock -n 9 || exit 0
+  setsid sh -c 'while :; do kanguro daemon >>/var/log/kanguro.log 2>&1; sleep 1; done' </dev/null >/dev/null 2>&1 & ;;
+ready)
+  up || "$0" boot
+  i=0; until up; do i=$((i + 1)); [ $i -gt 150 ] && { tail -5 /var/log/kanguro.log >&2; exit 1; }; sleep 0.2; done ;;
+keep-alive)
+  exec 9>"$run/keep-alive.lock"; flock -n 9 || exit 0
+  idle=0; while [ $idle -lt 3 ]; do if [ -n "$(kanguro ps -q)" ]; then idle=0; else idle=$((idle + 1)); fi; sleep 20; done ;;
+*) echo "usage: kanguro-machine boot|ready|keep-alive" >&2; exit 2 ;;
+esac

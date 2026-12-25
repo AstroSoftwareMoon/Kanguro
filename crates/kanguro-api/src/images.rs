@@ -68,7 +68,8 @@ where
     let t = tokio::spawn(async move {
         if let Err(e) = fut.await {
             if st.load(Ordering::Acquire) {
-                let _ = tx.send(Ok(format!("{}\r\n", j!({"errorDetail": {"message": e.to_string()}, "error": e.to_string()})).into())).await;
+                let _ =
+                    tx.send(Ok(format!("{}\r\n", j!({"errorDetail": {"message": e.to_string()}, "error": e.to_string()})).into())).await;
             } else {
                 let _ = etx.send(e);
             }
@@ -100,7 +101,8 @@ pub async fn list(e: Engine, r: Req) -> Result<Resp> {
                 let vals = |k: &str| f.iter().filter(|x| x.0 == k).map(|x| x.1.clone()).collect::<Vec<_>>();
                 let refs = vals("reference");
                 (all || !tags.is_empty() || i["ParentId"] == "" || vals("dangling").iter().any(|d| d != "false"))
-                    && (refs.is_empty() || refs.iter().any(|p| tags.iter().any(|t| glob(p, t) || glob(p, t.rsplit_once(':').map_or(t, |x| x.0)))))
+                    && (refs.is_empty()
+                        || refs.iter().any(|p| tags.iter().any(|t| glob(p, t) || glob(p, t.rsplit_once(':').map_or(t, |x| x.0)))))
                     && vals("dangling").iter().all(|d| tags.is_empty() == (d != "false"))
                     && vals("label").iter().all(|l| l.split_once('=').map_or(i["Labels"].get(l).is_some(), |(a, b)| i["Labels"][a] == b))
             })
@@ -131,7 +133,11 @@ pub async fn create(e: Engine, r: Req) -> Result<Resp> {
         if src != "-" {
             return Err(Error::Unsupported("importing from a URL is not supported: download the file and import it".into()));
         }
-        let name = r.q("repo").filter(|n| !n.is_empty()).map(|n| Reference::parse(&if tag.is_empty() { n.to_string() } else { format!("{n}:{tag}") })).transpose()?;
+        let name = r
+            .q("repo")
+            .filter(|n| !n.is_empty())
+            .map(|n| Reference::parse(&if tag.is_empty() { n.to_string() } else { format!("{n}:{tag}") }))
+            .transpose()?;
         let msg = r.q("message").map(str::to_string);
         let rd = r.reader();
         let i = blocking(move || kanguro_image::archive::import(&e.store, rd, name.as_ref(), msg.as_deref(), None)).await?;
@@ -276,7 +282,8 @@ pub async fn distribution(r: Req, name: String) -> Result<Resp> {
     let c = Client::new(creds.or_else(|| kanguro_image::creds::lookup(&n.registry)))?;
     let (body, mt, d) = c.manifest(&n, &n.target()).await?;
     let v: Value = serde_json::from_slice(&body)?;
-    let platforms: Vec<Value> = v["manifests"].as_array().into_iter().flatten().map(|m| m["platform"].clone()).filter(|p| p["os"] != "unknown").collect();
+    let platforms: Vec<Value> =
+        v["manifests"].as_array().into_iter().flatten().map(|m| m["platform"].clone()).filter(|p| p["os"] != "unknown").collect();
     json(200, &j!({"Descriptor": {"mediaType": mt, "digest": d, "size": body.len()}, "Platforms": platforms}))
 }
 
@@ -295,7 +302,9 @@ impl kanguro_build::Log for BuildLog {
 
 pub async fn build(e: Engine, r: Req) -> Result<Resp> {
     if r.q("version") == Some("2") {
-        return Err(Error::Unsupported("BuildKit builds are not supported through the API; use DOCKER_BUILDKIT=0 or `kanguro build`".into()));
+        return Err(Error::Unsupported(
+            "BuildKit builds are not supported through the API; use DOCKER_BUILDKIT=0 or `kanguro build`".into(),
+        ));
     }
     if r.q("remote").is_some_and(|x| !x.is_empty()) {
         return Err(Error::Unsupported("remote build contexts are not supported; send the files".into()));
@@ -332,7 +341,16 @@ pub async fn build(e: Engine, r: Req) -> Result<Resp> {
         let dir = e.store.tmp("context");
         let r = (|| {
             std::fs::create_dir_all(&dir)?;
-            kanguro_image::layer::extract(rd, &dir, &kanguro_image::layer::ExtractOpts { whiteouts: kanguro_image::layer::Whiteouts::Keep, chown: false, allow_devices: false, owner: None })?;
+            kanguro_image::layer::extract(
+                rd,
+                &dir,
+                &kanguro_image::layer::ExtractOpts {
+                    whiteouts: kanguro_image::layer::Whiteouts::Keep,
+                    chown: false,
+                    allow_devices: false,
+                    owner: None,
+                },
+            )?;
             o.context = dir.clone();
             let l: Arc<dyn kanguro_build::Log> = if quiet { Arc::new(kanguro_build::Silent) } else { log.clone() };
             kanguro_build::build(&e, o, l)
@@ -350,7 +368,8 @@ pub async fn build(e: Engine, r: Req) -> Result<Resp> {
                 }
             }
             Err(x) => {
-                let _ = tx.blocking_send(Ok(format!("{}\r\n", j!({"errorDetail": {"message": x.to_string()}, "error": x.to_string()})).into()));
+                let _ =
+                    tx.blocking_send(Ok(format!("{}\r\n", j!({"errorDetail": {"message": x.to_string()}, "error": x.to_string()})).into()));
             }
         }
     });

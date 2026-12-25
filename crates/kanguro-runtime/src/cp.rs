@@ -41,7 +41,8 @@ impl Engine {
     fn with_path<T>(&self, c: &Container, path: &str, f: impl FnOnce(&File, &Path) -> Result<T>) -> Result<T> {
         let abs = clean_abs(path);
         if !self.state(&c.id).status.is_up()
-            && let Some(m) = c.mounts.iter().filter(|m| m.typ != "tmpfs" && abs.starts_with(&m.destination)).max_by_key(|m| m.destination.len())
+            && let Some(m) =
+                c.mounts.iter().filter(|m| m.typ != "tmpfs" && abs.starts_with(&m.destination)).max_by_key(|m| m.destination.len())
         {
             let rel = abs.strip_prefix(&m.destination).unwrap_or(Path::new("")).to_path_buf();
             let src = Path::new(&m.source);
@@ -99,7 +100,8 @@ impl Engine {
             let contents = path.ends_with("/.");
             let slash = path.ends_with('/');
             let fd = if contents || slash { open(root, rel, path)? } else { open_nofollow(root, rel, path)? };
-            let name = if contents { PathBuf::from(".") } else { clean_abs(path).file_name().map(PathBuf::from).unwrap_or_else(|| ".".into()) };
+            let name =
+                if contents { PathBuf::from(".") } else { clean_abs(path).file_name().map(PathBuf::from).unwrap_or_else(|| ".".into()) };
             let opts = TarOpts { overlay: false, mtime: None, one_fs: false };
             let st = nix::sys::stat::fstat(&fd)?;
             match st.st_mode & libc::S_IFMT {
@@ -128,7 +130,12 @@ impl Engine {
             if nix::unistd::access(&probe, nix::unistd::AccessFlags::W_OK) == Err(Errno::EROFS) {
                 return Err(Error::Forbidden("mounted volume is marked read-only".into()));
             }
-            let o = ExtractOpts { whiteouts: Whiteouts::Keep, chown: true, allow_devices: false, owner: if keep_owner { None } else { Some((0, 0)) } };
+            let o = ExtractOpts {
+                whiteouts: Whiteouts::Keep,
+                chown: true,
+                allow_devices: false,
+                owner: if keep_owner { None } else { Some((0, 0)) },
+            };
             extract(src, &probe, &o).map(|_| ())
         })
     }

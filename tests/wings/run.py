@@ -225,7 +225,7 @@ try:
     time.sleep(2.5)
     if v2:
         until(lambda: state(u) == "running", 30); cmd(u, "mem")
-        check("out of memory is reported", until(lambda: json.loads(k("inspect", u))[0]["State"]["OOMKilled"] or "survived" not in logs(u) and state(u) != "running", 40), json.loads(k("inspect", u))[0]["State"])
+        check("out of memory is reported", until(lambda: "out of memory: true" in open(f"{root}/wings.log").read().lower() or "true" == k("inspect", "-f", "{{.State.OOMKilled}}", u).strip(), 40), k("inspect", "-f", "{{json .State}}", u) + open(f"{root}/wings.log").read()[-800:])
         time.sleep(3 * a.slow)
 
     print("== disk, backup, reinstall, sftp")

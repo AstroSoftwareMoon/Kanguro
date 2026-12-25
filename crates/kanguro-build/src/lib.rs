@@ -108,7 +108,9 @@ pub fn prune_cache(e: &Engine) -> Result<u64> {
 pub fn build(e: &Engine, mut o: Options, log: Arc<dyn Log>) -> Result<Image> {
     o.context = o.context.canonicalize().map_err(|x| Error::NotFound(format!("build context {}: {x}", o.context.display())))?;
     if o.dockerfile.as_os_str().is_empty() {
-        o.dockerfile = if !o.context.join("Dockerfile").exists() && o.context.join("Containerfile").exists() { "Containerfile" } else { "Dockerfile" }.into();
+        o.dockerfile =
+            if !o.context.join("Dockerfile").exists() && o.context.join("Containerfile").exists() { "Containerfile" } else { "Dockerfile" }
+                .into();
     }
     let df = o.context.join(&o.dockerfile);
     let text = match &o.inline {
@@ -118,7 +120,10 @@ pub fn build(e: &Engine, mut o: Options, log: Arc<dyn Log>) -> Result<Image> {
     let ignore = Ignore::load(&o.context, &df);
     let (stages, globals) = plan(&dockerfile::parse(&text)?, &o)?;
     let target = match &o.target {
-        Some(t) => stages.iter().position(|s| s.name.eq_ignore_ascii_case(t) || s.index.to_string() == *t).ok_or_else(|| Error::Invalid(format!("target stage {t:?} could not be found")))?,
+        Some(t) => stages
+            .iter()
+            .position(|s| s.name.eq_ignore_ascii_case(t) || s.index.to_string() == *t)
+            .ok_or_else(|| Error::Invalid(format!("target stage {t:?} could not be found")))?,
         None => stages.len() - 1,
     };
     // Only what the target needs.
@@ -163,13 +168,25 @@ pub fn build(e: &Engine, mut o: Options, log: Arc<dyn Log>) -> Result<Image> {
     if let Some((_, m)) = done.values().filter_map(|r| r.as_ref().err()).min_by_key(|(_, m)| m == "canceled") {
         return Err(Error::Other(m.clone()));
     }
-    let snap = done.into_iter().find(|(i, _)| *i == target).and_then(|(_, r)| r.ok()).ok_or_else(|| Error::Other("target stage missing".into()))?;
+    let snap = done
+        .into_iter()
+        .find(|(i, _)| *i == target)
+        .and_then(|(_, r)| r.ok())
+        .ok_or_else(|| Error::Other("target stage missing".into()))?;
     let mut cfg = snap.cfg;
     cfg.config.labels.extend(o.labels.clone());
     cfg.created = Some(now());
     let raw = serde_json::to_vec(&cfg)?;
     let id = e.store.put_blob(&raw)?;
-    let img = Image { id, repo_digests: Default::default(), layers: snap.layers, manifest: None, size: 0, parent: snap.parent, last_tagged: None };
+    let img = Image {
+        id,
+        repo_digests: Default::default(),
+        layers: snap.layers,
+        manifest: None,
+        size: 0,
+        parent: snap.parent,
+        last_tagged: None,
+    };
     let img = e.store.put_image(img, &o.tags)?;
     kanguro_runtime::events::emit(&e.paths, "image", "build", img.id.as_str(), Default::default());
     Ok(img)
@@ -204,7 +221,12 @@ fn plan(ins: &[Instruction], o: &Options) -> Result<(Vec<Stage>, Vars)> {
                 Some(n) => Base::Stage(n),
                 None => Base::Image(img.to_string()),
             };
-            let platform = i.flag("platform").map(|p| expand(p, &vars).and_then(|p| Platform::parse(&p))).transpose().map_err(|e| i.err(e))?.or_else(|| o.platform.clone());
+            let platform = i
+                .flag("platform")
+                .map(|p| expand(p, &vars).and_then(|p| Platform::parse(&p)))
+                .transpose()
+                .map_err(|e| i.err(e))?
+                .or_else(|| o.platform.clone());
             stages.push(Stage { index: stages.len(), name: name.to_lowercase(), from: i.clone(), base, platform, steps: vec![] });
         } else if let Some(s) = stages.last_mut() {
             s.steps.push(i.clone());
@@ -229,7 +251,10 @@ fn plan(ins: &[Instruction], o: &Options) -> Result<(Vec<Stage>, Vars)> {
 }
 
 fn stage_ref(name: &str, before: usize, stages: &[Stage]) -> Option<usize> {
-    stages[..before].iter().rposition(|s| !s.name.is_empty() && s.name.eq_ignore_ascii_case(name)).or_else(|| name.parse::<usize>().ok().filter(|n| *n < before))
+    stages[..before]
+        .iter()
+        .rposition(|s| !s.name.is_empty() && s.name.eq_ignore_ascii_case(name))
+        .or_else(|| name.parse::<usize>().ok().filter(|n| *n < before))
 }
 fn deps(s: &Stage, all: &[Stage]) -> Result<Vec<usize>> {
     let mut v = Vec::new();
@@ -295,7 +320,12 @@ impl Builder<'_> {
     /// Image as a snapshot, pulling it if needed.
     fn image(&self, name: &str, platform: Option<Platform>) -> Result<Snap> {
         let r = Reference::parse(name)?;
-        let local = self.e.store.resolve(name).ok().filter(|i| platform.as_ref().is_none_or(|p| self.e.store.config(&i.id).is_ok_and(|c| c.architecture == p.architecture)));
+        let local = self
+            .e
+            .store
+            .resolve(name)
+            .ok()
+            .filter(|i| platform.as_ref().is_none_or(|p| self.e.store.config(&i.id).is_ok_and(|c| c.architecture == p.architecture)));
         let img = match local {
             Some(i) if !self.o.pull => i,
             local => {
@@ -341,7 +371,9 @@ impl Builder<'_> {
         for i in &steps {
             self.check_cancel()?;
             self.announce(s, &i.text());
-            snap = self.exec(s, i, snap, &mut c).map_err(|e| if e.to_string() == "canceled" || e.to_string().starts_with("Dockerfile line") { e } else { i.err(e) })?;
+            snap = self
+                .exec(s, i, snap, &mut c)
+                .map_err(|e| if e.to_string() == "canceled" || e.to_string().starts_with("Dockerfile line") { e } else { i.err(e) })?;
         }
         Ok(snap)
     }
@@ -362,7 +394,9 @@ impl Builder<'_> {
             "COPY" | "ADD" => return self.copy(s, i, n, &vars),
             "WORKDIR" => {
                 let d = words(&x(&i.rest)?).join(" ");
-                let d = clean_abs(if d.starts_with('/') { PathBuf::from(d) } else { Path::new("/").join(&cfg.working_dir).join(d) }).display().to_string();
+                let d = clean_abs(if d.starts_with('/') { PathBuf::from(d) } else { Path::new("/").join(&cfg.working_dir).join(d) })
+                    .display()
+                    .to_string();
                 cfg.working_dir = d.clone();
                 note = format!("WORKDIR {d}");
                 // Missing folders are created, which makes a layer.
@@ -388,7 +422,10 @@ impl Builder<'_> {
                     }
                 }
                 // Values may be private: only the name goes to the history.
-                note = format!("ARG {}", words(&i.rest).iter().map(|w| w.split('=').next().unwrap_or("").to_string()).collect::<Vec<_>>().join(" "));
+                note = format!(
+                    "ARG {}",
+                    words(&i.rest).iter().map(|w| w.split('=').next().unwrap_or("").to_string()).collect::<Vec<_>>().join(" ")
+                );
             }
             "LABEL" => cfg.labels.extend(pairs(i, &vars)?),
             "MAINTAINER" => n.cfg.author = Some(i.rest.clone()),
@@ -461,11 +498,22 @@ impl Builder<'_> {
 
     /// Run `work` on a writable copy of the snapshot and keep the difference as
     /// a layer. `work` gets the mounted root and the raw upper directory.
-    fn layer_step(&self, mut n: Snap, key: &str, note: String, always: bool, work: impl FnOnce(&Path, &Path) -> Result<()>) -> Result<Snap> {
+    fn layer_step(
+        &self,
+        mut n: Snap,
+        key: &str,
+        note: String,
+        always: bool,
+        work: impl FnOnce(&Path, &Path) -> Result<()>,
+    ) -> Result<Snap> {
         let key = digest(&[&n.key, key]);
         let file = cache_dir(self.e).join("steps").join(&key);
         let store = &self.e.store;
-        let hit = if self.o.no_cache { None } else { read_json::<Cached>(&file).ok().filter(|c| c.layer.as_ref().is_none_or(|l| store.has_layer(l))) };
+        let hit = if self.o.no_cache {
+            None
+        } else {
+            read_json::<Cached>(&file).ok().filter(|c| c.layer.as_ref().is_none_or(|l| store.has_layer(l)))
+        };
         let layer = match hit {
             Some(c) => {
                 self.log.line(" ---> Using cache\n");
@@ -498,7 +546,13 @@ impl Builder<'_> {
             n.cfg.rootfs.diff_ids.push(d.clone());
             n.layers.push(LayerRef { diff_id: d, blob: None, media_type: String::new(), blob_size: 0 });
         }
-        n.cfg.history.push(History { created: Some(now()), created_by: Some(note), comment: Some("kanguro".into()), empty_layer: empty, ..Default::default() });
+        n.cfg.history.push(History {
+            created: Some(now()),
+            created_by: Some(note),
+            comment: Some("kanguro".into()),
+            empty_layer: empty,
+            ..Default::default()
+        });
         Ok(n)
     }
 
@@ -525,18 +579,32 @@ impl Builder<'_> {
 
     fn copy(&self, s: &Stage, i: &Instruction, n: Snap, vars: &Vars) -> Result<Snap> {
         let add = i.name == "ADD";
-        i.allow_flags(if add { &["chown", "chmod", "link", "checksum", "exclude"] } else { &["from", "chown", "chmod", "link", "exclude"] })?;
+        i.allow_flags(if add {
+            &["chown", "chmod", "link", "checksum", "exclude"]
+        } else {
+            &["from", "chown", "chmod", "link", "exclude"]
+        })?;
         let mut w = match i.json() {
             Some(v) => v.iter().map(|x| expand(x, vars)).collect::<Result<Vec<_>>>()?,
             None => words(&expand(&i.rest, vars)?),
         };
-        let mut dest = w.pop().filter(|_| !w.is_empty()).ok_or_else(|| i.err("requires at least two arguments, but only one was provided. Destination could not be determined"))?;
+        let mut dest = w
+            .pop()
+            .filter(|_| !w.is_empty())
+            .ok_or_else(|| i.err("requires at least two arguments, but only one was provided. Destination could not be determined"))?;
         if !dest.starts_with('/') {
             let base = if n.cfg.config.working_dir.is_empty() { "/" } else { &n.cfg.config.working_dir };
             dest = format!("{}/{}", base.trim_end_matches('/'), if dest == "." { "" } else { &dest });
         }
         let chown = i.flag("chown").map(|c| expand(c, vars)).transpose()?;
-        let chmod = i.flag("chmod").map(|m| expand(m, vars).and_then(|m| u32::from_str_radix(&m, 8).map_err(|_| i.err(format!("invalid chmod {m:?}: use an octal mode such as 755"))))).transpose()?;
+        let chmod = i
+            .flag("chmod")
+            .map(|m| {
+                expand(m, vars).and_then(|m| {
+                    u32::from_str_radix(&m, 8).map_err(|_| i.err(format!("invalid chmod {m:?}: use an octal mode such as 755")))
+                })
+            })
+            .transpose()?;
         let src = match i.flag("from") {
             Some(f) => self.source(s, &expand(f, vars)?)?,
             None => Source { key: String::new(), root: self.o.context.clone(), mounted: None, ignore: self.ignore.clone() },
@@ -574,7 +642,14 @@ impl Builder<'_> {
         } else {
             h.update(&src.key);
         }
-        let key = format!("{} {:?} {dest} {:?} {chmod:?} {:?} {}", i.name, w, chown, i.flags.iter().filter(|f| f.0 == "exclude").collect::<Vec<_>>(), hex::encode(h.finalize()));
+        let key = format!(
+            "{} {:?} {dest} {:?} {chmod:?} {:?} {}",
+            i.name,
+            w,
+            chown,
+            i.flags.iter().filter(|f| f.0 == "exclude").collect::<Vec<_>>(),
+            hex::encode(h.finalize())
+        );
         let from_stage = i.flag("from").is_some();
         let local_archives = add;
         self.layer_step(n, &key, i.text(), true, |root, _| {
@@ -585,7 +660,18 @@ impl Builder<'_> {
                 files::copy(&local, &ignore, root, &dest, &CopyOpts { unpack: local_archives, ..o })?;
             }
             if !dl.is_empty() {
-                files::copy(&dl, &Ignore::default(), root, &dest, &CopyOpts { owner: self.owner(root, chown.as_deref())?, keep_owner: false, chmod: chmod.or(if add { Some(0o600) } else { Some(0o644) }), unpack: false })?;
+                files::copy(
+                    &dl,
+                    &Ignore::default(),
+                    root,
+                    &dest,
+                    &CopyOpts {
+                        owner: self.owner(root, chown.as_deref())?,
+                        keep_owner: false,
+                        chmod: chmod.or(if add { Some(0o600) } else { Some(0o644) }),
+                        unpack: false,
+                    },
+                )?;
             }
             Ok(())
         })
@@ -654,7 +740,12 @@ impl Builder<'_> {
             let p = secret_dir.join("script");
             fs::write(&p, t)?;
             fs::set_permissions(&p, fs::Permissions::from_mode(0o755))?;
-            mounts.push(MountPoint { typ: "bind".into(), source: p.display().to_string(), destination: "/run/kanguro-script".into(), ..Default::default() });
+            mounts.push(MountPoint {
+                typ: "bind".into(),
+                source: p.display().to_string(),
+                destination: "/run/kanguro-script".into(),
+                ..Default::default()
+            });
         }
         let mut mount_key = String::new();
         for (_, m) in i.flags.iter().filter(|f| f.0 == "mount") {
@@ -682,13 +773,22 @@ impl Builder<'_> {
                     if g(&["sharing"]) == Some("locked") {
                         held.push(Held::Lock(kanguro_image::fsutil::FileLock::exclusive(&d.with_extension("lock"))?));
                     }
-                    mounts.push(MountPoint { typ: "bind".into(), source: d.display().to_string(), destination: t, rw: !ro, ..Default::default() });
+                    mounts.push(MountPoint {
+                        typ: "bind".into(),
+                        source: d.display().to_string(),
+                        destination: t,
+                        rw: !ro,
+                        ..Default::default()
+                    });
                 }
                 "tmpfs" => {
                     tmpfs.insert(need()?, g(&["size"]).map(|s| format!("exec,size={s}")).unwrap_or_else(|| "exec".into()));
                 }
                 "secret" => {
-                    let id = &*g(&["id"]).or(target.as_deref().and_then(|t| t.rsplit('/').next())).ok_or_else(|| i.err("secret mount needs an id"))?.to_string();
+                    let id = &*g(&["id"])
+                        .or(target.as_deref().and_then(|t| t.rsplit('/').next()))
+                        .ok_or_else(|| i.err("secret mount needs an id"))?
+                        .to_string();
                     let Some(v) = self.o.secrets.get(id) else {
                         if g(&["required"]).is_some_and(|r| r != "false") {
                             return Err(i.err(format!("secret {id} was not given; pass it with --secret id={id},src=<file>")));
@@ -706,7 +806,12 @@ impl Builder<'_> {
                     std::os::unix::fs::chown(&p, Some(own("uid")), Some(own("gid")))?;
                     // The value never reaches the cache key, the history or the log.
                     mount_key.push_str(&format!("secret:{id};"));
-                    mounts.push(MountPoint { typ: "bind".into(), source: p.display().to_string(), destination: target.unwrap_or_else(|| format!("/run/secrets/{id}")), ..Default::default() });
+                    mounts.push(MountPoint {
+                        typ: "bind".into(),
+                        source: p.display().to_string(),
+                        destination: target.unwrap_or_else(|| format!("/run/secrets/{id}")),
+                        ..Default::default()
+                    });
                 }
                 "bind" => {
                     let t = need()?;
@@ -717,7 +822,15 @@ impl Builder<'_> {
                     let p = resolve_in_root(&src.root, Path::new(g(&["source", "src"]).unwrap_or("/")))?;
                     if src.key.is_empty() {
                         let mut h = Sha256::new();
-                        files::hash(&[Item { is_dir: p.is_dir(), rel: p.strip_prefix(&src.root).unwrap_or(Path::new("")).display().to_string(), path: p.clone() }], &src.ignore, &mut h)?;
+                        files::hash(
+                            &[Item {
+                                is_dir: p.is_dir(),
+                                rel: p.strip_prefix(&src.root).unwrap_or(Path::new("")).display().to_string(),
+                                path: p.clone(),
+                            }],
+                            &src.ignore,
+                            &mut h,
+                        )?;
                         mount_key.push_str(&hex::encode(h.finalize()));
                     } else {
                         mount_key.push_str(&src.key);
@@ -744,13 +857,22 @@ impl Builder<'_> {
                 env.push(format!("{k}={v}"));
             }
         }
-        let key = format!("RUN {argv:?} {:?} {mount_key} {} {} {net}", c.args, n.cfg.config.user, i.flags.iter().map(|f| f.1.clone()).collect::<Vec<_>>().join(";"));
+        let key = format!(
+            "RUN {argv:?} {:?} {mount_key} {} {} {net}",
+            c.args,
+            n.cfg.config.user,
+            i.flags.iter().map(|f| f.1.clone()).collect::<Vec<_>>().join(";")
+        );
         let note = format!("RUN {}", if i.json().is_some() { i.rest.clone() } else { argv.join(" ") });
-        let (layers, user, wd) = (n.layers.iter().map(|l| l.diff_id.clone()).collect::<Vec<_>>(), n.cfg.config.user.clone(), n.cfg.config.working_dir.clone());
+        let (layers, user, wd) =
+            (n.layers.iter().map(|l| l.diff_id.clone()).collect::<Vec<_>>(), n.cfg.config.user.clone(), n.cfg.config.working_dir.clone());
         self.layer_step(n, &key, note, false, |root, up| {
             // Remember which mount points do not exist yet, to remove them later.
             let mut made = Vec::new();
-            for d in mounts.iter().map(|m| m.destination.clone()).chain(tmpfs.keys().cloned()).chain(["/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/dev", "/proc", "/sys", "/dev/pts", "/dev/shm", "/dev/mqueue"].map(String::from)) {
+            for d in mounts.iter().map(|m| m.destination.clone()).chain(tmpfs.keys().cloned()).chain(
+                ["/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/dev", "/proc", "/sys", "/dev/pts", "/dev/shm", "/dev/mqueue"]
+                    .map(String::from),
+            ) {
                 let mut p = PathBuf::from(d);
                 while p.parent().is_some() && resolve_in_root(root, &p).is_err() {
                     made.push(p.clone());
@@ -776,9 +898,28 @@ impl Builder<'_> {
 
     /// Run one command in a container whose changes land in `up`.
     #[allow(clippy::too_many_arguments)]
-    fn container(&self, layers: &[Digest], argv: &[String], env: Vec<String>, user: String, wd: String, mounts: Vec<MountPoint>, tmpfs: BTreeMap<String, String>, net: &str, up: &Path) -> Result<()> {
+    fn container(
+        &self,
+        layers: &[Digest],
+        argv: &[String],
+        env: Vec<String>,
+        user: String,
+        wd: String,
+        mounts: Vec<MountPoint>,
+        tmpfs: BTreeMap<String, String>,
+        net: &str,
+        up: &Path,
+    ) -> Result<()> {
         let id = random_hex(32);
-        let mut cfg = kanguro_image::ContainerConfig { hostname: "buildkitsandbox".into(), user, env, working_dir: wd, entrypoint: Some(argv.to_vec()), attach_stdout: true, ..Default::default() };
+        let mut cfg = kanguro_image::ContainerConfig {
+            hostname: "buildkitsandbox".into(),
+            user,
+            env,
+            working_dir: wd,
+            entrypoint: Some(argv.to_vec()),
+            attach_stdout: true,
+            ..Default::default()
+        };
         cfg.labels.insert("dev.kanguro.build".into(), "1".into());
         let host = HostConfig {
             network_mode: net.into(),
@@ -808,7 +949,9 @@ impl Builder<'_> {
             fs::rename(up, dir.join("upper"))?;
             self.e.write_container(&c)?;
             let (mine, theirs) = std::os::unix::net::UnixStream::pair()?;
-            self.e.attach_begin(&id, AttachReq { stdout: true, stderr: true, stream: true, ..Default::default() })?.hand_over(theirs.into(), vec![])?;
+            self.e
+                .attach_begin(&id, AttachReq { stdout: true, stderr: true, stream: true, ..Default::default() })?
+                .hand_over(theirs.into(), vec![])?;
             let w = self.e.wait_begin(&id, WaitFor::NextExit)?;
             self.e.start(&id)?;
             let (log, cancel, e, id2) = (self.log.clone(), self.o.cancel.clone(), self.e.clone(), id.clone());
@@ -842,7 +985,11 @@ impl Builder<'_> {
             self.check_cancel()?;
             if code != 0 {
                 let tail = last.trim().lines().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n    ");
-                return Err(Error::Other(format!("The command '{}' returned a non-zero code: {code}{}", argv.join(" "), if tail.is_empty() { String::new() } else { format!("\n    {tail}") })));
+                return Err(Error::Other(format!(
+                    "The command '{}' returned a non-zero code: {code}{}",
+                    argv.join(" "),
+                    if tail.is_empty() { String::new() } else { format!("\n    {tail}") }
+                )));
             }
             Ok(())
         })();

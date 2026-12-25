@@ -81,7 +81,14 @@ impl Ui for Term {
             if let Ok(mut l) = self.live.lock() {
                 *l = true;
             }
-            eprint!("\r\x1b[2K  {} {}{} {}/{}", term::dim(task), term::brand(&"━".repeat(n)), term::dim(&"━".repeat(30 - n)), term::size(done), term::size(total));
+            eprint!(
+                "\r\x1b[2K  {} {}{} {}/{}",
+                term::dim(task),
+                term::brand(&"━".repeat(n)),
+                term::dim(&"━".repeat(30 - n)),
+                term::size(done),
+                term::size(total)
+            );
             let _ = std::io::stderr().flush();
         }
     }
@@ -101,7 +108,11 @@ fn show(p: &Plan) {
                     i.image.clone(),
                     if i.running { term::green(&tr!("running")) } else { term::dim(&tr!("stopped")) },
                     if i.volumes.is_empty() { "-".into() } else { format!("{} ({})", i.volumes.len(), term::size(vol)) },
-                    if n == 0 { if g.items.iter().any(|i| i.running) { format!("~{} s", p.downtime(g)) } else { "-".into() } } else { String::new() },
+                    if n == 0 {
+                        if g.items.iter().any(|i| i.running) { format!("~{} s", p.downtime(g)) } else { "-".into() }
+                    } else {
+                        String::new()
+                    },
                 ]);
             }
         }
@@ -109,25 +120,51 @@ fn show(p: &Plan) {
         println!();
     }
     if let Some(w) = &p.wings {
-        println!("{} {} · {} {} · {}\n", term::bold("Pterodactyl"), w.unit, w.servers.len(), tr!("servers"), tr!("their data is not moved; servers are stopped in order and started again"));
+        println!(
+            "{} {} · {} {} · {}\n",
+            term::bold("Pterodactyl"),
+            w.unit,
+            w.servers.len(),
+            tr!("servers"),
+            tr!("their data is not moved; servers are stopped in order and started again")
+        );
     }
     if !p.skipped.is_empty() {
         println!("{}", term::bold(&tr!("Will stay in Docker")));
         for i in &p.skipped {
-            println!("  {} {} {}", term::yellow("•"), i.name, term::dim(&format!("— {}", crate::i18n::t(i.blocked.as_deref().unwrap_or("")))));
+            println!(
+                "  {} {} {}",
+                term::yellow("•"),
+                i.name,
+                term::dim(&format!("— {}", crate::i18n::t(i.blocked.as_deref().unwrap_or(""))))
+            );
         }
         println!();
     }
-    let notes: Vec<String> = p.groups.iter().flat_map(|g| &g.items).flat_map(|i| i.notes.iter().map(move |n| format!("{}: {n}", i.name))).collect();
+    let notes: Vec<String> =
+        p.groups.iter().flat_map(|g| &g.items).flat_map(|i| i.notes.iter().map(move |n| format!("{}: {n}", i.name))).collect();
     for (pr, f) in &p.missing_compose {
-        term::warn(tr!("The Compose files of {} are missing ({}): an equivalent file will be written", pr, if f.is_empty() { "?".into() } else { f.join(", ") }));
+        term::warn(tr!(
+            "The Compose files of {} are missing ({}): an equivalent file will be written",
+            pr,
+            if f.is_empty() { "?".into() } else { f.join(", ") }
+        ));
     }
     notes.iter().for_each(term::warn);
     if p.unused_images > 0 {
         term::note(tr!("{} images are not used by any container and will not be copied", p.unused_images));
     }
-    println!("{:<18} {}  {}", tr!("Space needed"), term::bold(&term::size(p.needed())), term::dim(&format!("({} {})", term::size(p.free_bytes), tr!("free"))));
-    println!("{:<18} {}", tr!("Copy method"), if p.reflinks { tr!("instant clones (reflinks)") } else { tr!("copy while Docker runs, then only what changed") });
+    println!(
+        "{:<18} {}  {}",
+        tr!("Space needed"),
+        term::bold(&term::size(p.needed())),
+        term::dim(&format!("({} {})", term::size(p.free_bytes), tr!("free")))
+    );
+    println!(
+        "{:<18} {}",
+        tr!("Copy method"),
+        if p.reflinks { tr!("instant clones (reflinks)") } else { tr!("copy while Docker runs, then only what changed") }
+    );
     println!("{}", term::dim(&tr!("Folders mounted from the host are used where they are. Docker's data is only read.")));
 }
 
@@ -149,11 +186,19 @@ pub fn run(a: SwitchArgs) -> Result<i32> {
                 if !data {
                     data = !yes && term::confirm(&tr!("Bring that data back to Docker? Docker's current version is saved first"));
                     if !data {
-                        term::warn(tr!("Docker will continue with the data it had before the switch. The new data stays in Kanguro's volumes; use --with-data to bring it back"));
+                        term::warn(tr!(
+                            "Docker will continue with the data it had before the switch. The new data stays in Kanguro's volumes; use --with-data to bring it back"
+                        ));
                     }
                 }
             }
-            if !yes && !term::confirm(&if services.is_empty() { tr!("Return everything to Docker?") } else { tr!("Return {} to Docker?", services.join(", ")) }) {
+            if !yes
+                && !term::confirm(&if services.is_empty() {
+                    tr!("Return everything to Docker?")
+                } else {
+                    tr!("Return {} to Docker?", services.join(", "))
+                })
+            {
                 return Ok(1);
             }
             finish(rollback(&e, &services, data, &ui)?, true)
@@ -174,7 +219,15 @@ pub fn run(a: SwitchArgs) -> Result<i32> {
         Some(Sub::Status) => {
             let j = Journal::load(&e).ok_or_else(|| Error::NotFound("nothing was switched from Docker on this machine".into()))?;
             if term::json() {
-                println!("{}", serde_json::to_string_pretty(&j.entries.iter().map(|x| json!({"name": x.group.name, "state": x.phase, "error": x.error, "finished": x.finished})).collect::<Vec<_>>())?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &j.entries
+                            .iter()
+                            .map(|x| json!({"name": x.group.name, "state": x.phase, "error": x.error, "finished": x.finished}))
+                            .collect::<Vec<_>>()
+                    )?
+                );
                 return Ok(0);
             }
             let label = |p: Phase| match p {
@@ -184,9 +237,25 @@ pub fn run(a: SwitchArgs) -> Result<i32> {
                 Phase::Returned => term::yellow(&tr!("in Docker (failed)")),
                 Phase::RolledBack => tr!("in Docker (rolled back)"),
             };
-            let mut rows: Vec<Vec<String>> = j.entries.iter().map(|x| vec![x.group.name.clone(), label(x.phase), x.finished.clone().unwrap_or_default().chars().take(19).collect(), x.error.clone().unwrap_or_default()]).collect();
+            let mut rows: Vec<Vec<String>> = j
+                .entries
+                .iter()
+                .map(|x| {
+                    vec![
+                        x.group.name.clone(),
+                        label(x.phase),
+                        x.finished.clone().unwrap_or_default().chars().take(19).collect(),
+                        x.error.clone().unwrap_or_default(),
+                    ]
+                })
+                .collect();
             if let Some(w) = &j.wings {
-                rows.push(vec!["pterodactyl".into(), label(w.phase), w.finished.clone().unwrap_or_default().chars().take(19).collect(), w.error.clone().unwrap_or_default()]);
+                rows.push(vec![
+                    "pterodactyl".into(),
+                    label(w.phase),
+                    w.finished.clone().unwrap_or_default().chars().take(19).collect(),
+                    w.error.clone().unwrap_or_default(),
+                ]);
             }
             term::table(&[&tr!("SERVICE"), &tr!("STATE"), &tr!("SINCE"), ""], &rows);
             Ok(0)
@@ -218,7 +287,10 @@ pub fn run(a: SwitchArgs) -> Result<i32> {
 
 fn finish(o: Outcome, back: bool) -> Result<i32> {
     if term::json() {
-        println!("{}", json!({"moved": o.moved.iter().map(|(n, ms)| json!({"name": n, "milliseconds": ms})).collect::<Vec<_>>(), "failed": o.failed.iter().map(|(n, e)| json!({"name": n, "error": e})).collect::<Vec<_>>()}));
+        println!(
+            "{}",
+            json!({"moved": o.moved.iter().map(|(n, ms)| json!({"name": n, "milliseconds": ms})).collect::<Vec<_>>(), "failed": o.failed.iter().map(|(n, e)| json!({"name": n, "error": e})).collect::<Vec<_>>()})
+        );
         return Ok(!o.failed.is_empty() as i32);
     }
     println!();
@@ -230,7 +302,9 @@ fn finish(o: Outcome, back: bool) -> Result<i32> {
     } else {
         term::ok(tr!("{} services moved, {} stayed in Docker", o.moved.len(), o.failed.len()));
         if !o.moved.is_empty() {
-            term::note(tr!("Your Docker data is intact. To go back: kanguro switch rollback. Full report: /var/lib/kanguro/switch/report.json"));
+            term::note(tr!(
+                "Your Docker data is intact. To go back: kanguro switch rollback. Full report: /var/lib/kanguro/switch/report.json"
+            ));
         }
     }
     Ok(!o.failed.is_empty() as i32)

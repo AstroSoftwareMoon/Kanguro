@@ -74,7 +74,12 @@ fn notify(msg: &str) {
 }
 
 pub fn run(o: Options) -> Result<()> {
-    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).max_blocking_threads(128).thread_keep_alive(Duration::from_secs(5)).enable_all().build()?;
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(128)
+        .thread_keep_alive(Duration::from_secs(5))
+        .enable_all()
+        .build()?;
     rt.block_on(serve(o))
 }
 

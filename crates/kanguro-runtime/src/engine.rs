@@ -185,7 +185,10 @@ impl Engine {
         }
         let img = self.store.resolve(&img_ref)?;
         let icfg = self.store.config(&img.id)?;
-        if !icfg.architecture.is_empty() && icfg.architecture != kanguro_image::config::host_arch() && !(icfg.architecture == "386" && cfg!(target_arch = "x86_64")) {
+        if !icfg.architecture.is_empty()
+            && icfg.architecture != kanguro_image::config::host_arch()
+            && !(icfg.architecture == "386" && cfg!(target_arch = "x86_64"))
+        {
             warnings.push(format!(
                 "The requested image's platform (linux/{}) does not match the detected host platform (linux/{}) and no specific platform was requested",
                 icfg.architecture,
@@ -213,13 +216,18 @@ impl Engine {
             r => return Err(Error::Invalid(format!("unknown or invalid runtime name: {r}"))),
         }
         for (mode, what) in [(&h.pid_mode, "PID"), (&h.ipc_mode, "IPC")] {
-            let ok = matches!(mode.as_str(), "" | "host") || mode.starts_with("container:") || (what == "IPC" && matches!(mode.as_str(), "private" | "shareable" | "none"));
+            let ok = matches!(mode.as_str(), "" | "host")
+                || mode.starts_with("container:")
+                || (what == "IPC" && matches!(mode.as_str(), "private" | "shareable" | "none"));
             if !ok {
                 return Err(Error::Invalid(format!("invalid {what} mode: {mode}")));
             }
         }
         if !matches!(h.userns_mode.as_str(), "" | "host") {
-            return Err(Error::Invalid(format!("invalid userns mode {:?}: only \"host\" is supported in server mode; for user namespaces run Kanguro rootless", h.userns_mode)));
+            return Err(Error::Invalid(format!(
+                "invalid userns mode {:?}: only \"host\" is supported in server mode; for user namespaces run Kanguro rootless",
+                h.userns_mode
+            )));
         }
 
         merge_image_config(&mut body.config, &icfg.config);
@@ -265,7 +273,9 @@ impl Engine {
         };
         let image_volumes: Vec<String> = icfg.config.volumes.keys().cloned().collect();
         let resolved = crate::volumes::resolve(&self.volumes, &body, &image_volumes, |k| self.find(k))?;
-        for m in resolved.mounts.iter().filter(|m| m.source == "/" || m.source.starts_with("/run/kanguro") || m.source == "/var/run/docker.sock") {
+        for m in
+            resolved.mounts.iter().filter(|m| m.source == "/" || m.source.starts_with("/run/kanguro") || m.source == "/var/run/docker.sock")
+        {
             if m.source != "/" {
                 warnings.push(format!("{} gives this container full control of the machine", m.source));
             }
@@ -290,7 +300,10 @@ impl Engine {
             let taken: BTreeMap<String, String> = self.containers()?.into_iter().map(|c| (c.name, c.id)).collect();
             let mut c = c;
             if name.is_empty() {
-                c.name = (0..50).map(|_| crate::names::random()).find(|n| !taken.contains_key(n)).unwrap_or_else(|| format!("container_{}", &id[..8]));
+                c.name = (0..50)
+                    .map(|_| crate::names::random())
+                    .find(|n| !taken.contains_key(n))
+                    .unwrap_or_else(|| format!("container_{}", &id[..8]));
             } else if let Some(o) = taken.get(&name) {
                 return Err(Error::Conflict(format!(
                     "Conflict. The container name \"/{name}\" is already in use by container \"{o}\". You have to remove (or rename) that container to be able to reuse that name."
@@ -311,7 +324,11 @@ impl Engine {
     }
 
     fn fill_volumes(&self, c: &Container, dests: &[String]) -> Result<()> {
-        let empty: Vec<&MountPoint> = c.mounts.iter().filter(|m| dests.contains(&m.destination) && fs::read_dir(&m.source).is_ok_and(|mut d| d.next().is_none())).collect();
+        let empty: Vec<&MountPoint> = c
+            .mounts
+            .iter()
+            .filter(|m| dests.contains(&m.destination) && fs::read_dir(&m.source).is_ok_and(|mut d| d.next().is_none()))
+            .collect();
         if empty.is_empty() {
             return Ok(());
         }
@@ -406,10 +423,22 @@ impl Engine {
         } else {
             "127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\nfe00::\tip6-localnet\nff00::\tip6-mcastprefix\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\n".to_string()
         };
-        let gateway = eps.iter().find_map(|e| self.nets.list().ok()?.into_iter().find(|n| self.nets.state(&n.id).endpoints.get(&c.id).is_some_and(|x| x.id == e.id))?.v4().map(|v| v.1));
+        let gateway = eps.iter().find_map(|e| {
+            self.nets
+                .list()
+                .ok()?
+                .into_iter()
+                .find(|n| self.nets.state(&n.id).endpoints.get(&c.id).is_some_and(|x| x.id == e.id))?
+                .v4()
+                .map(|v| v.1)
+        });
         for e in h.extra_hosts.iter().flatten() {
             let (n, ip) = e.split_once(['=', ':']).ok_or_else(|| Error::Invalid(format!("bad format for add-host: {e:?}")))?;
-            let ip = if ip == "host-gateway" { gateway.map(|g| g.to_string()).unwrap_or_else(|| "127.0.0.1".into()) } else { ip.trim_matches(['[', ']']).to_string() };
+            let ip = if ip == "host-gateway" {
+                gateway.map(|g| g.to_string()).unwrap_or_else(|| "127.0.0.1".into())
+            } else {
+                ip.trim_matches(['[', ']']).to_string()
+            };
             let _ = writeln!(hosts, "{ip}\t{n}");
         }
         for l in h.links.iter().flatten() {
@@ -540,7 +569,11 @@ impl Engine {
                 }
             }
         }
-        Err(Error::Other(format!("container {} did not accept the start request; see {}", c.name, self.paths.container(&c.id).join("shim.log").display())))
+        Err(Error::Other(format!(
+            "container {} did not accept the start request; see {}",
+            c.name,
+            self.paths.container(&c.id).join("shim.log").display()
+        )))
     }
 
     pub fn stop(&self, key: &str, signal: Option<String>, timeout: Option<i64>) -> Result<i32> {
@@ -663,7 +696,12 @@ impl Engine {
     }
     /// Names of the containers that use a volume.
     pub fn volume_users(&self, name: &str) -> Vec<String> {
-        self.containers().unwrap_or_default().into_iter().filter(|c| c.mounts.iter().any(|m| m.typ == "volume" && m.name == name)).map(|c| c.name).collect()
+        self.containers()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| c.mounts.iter().any(|m| m.typ == "volume" && m.name == name))
+            .map(|c| c.name)
+            .collect()
     }
     pub fn remove_volume(&self, name: &str, force: bool) -> Result<()> {
         if let Err(e) = self.volumes.get(name) {
@@ -712,7 +750,7 @@ impl Engine {
             }
             c.host_config.restart_policy = p;
         }
-        if self.state(&c.id).status.is_up() {
+        if *r != Resources::default() && self.state(&c.id).status.is_up() {
             let mut live = r.clone();
             if live.memory != 0 && live.memory_swap == 0 {
                 live.memory_swap = merged.memory_swap;
@@ -735,10 +773,15 @@ impl Engine {
         let n = self.nets.get(net)?;
         let mut c = self.find(key)?;
         if c.host_config.net_is_shared() {
-            return Err(Error::Forbidden("container sharing network namespace with another container or host cannot be connected to any other network".into()));
+            return Err(Error::Forbidden(
+                "container sharing network namespace with another container or host cannot be connected to any other network".into(),
+            ));
         }
         if !n.is_bridge() {
-            return Err(Error::Forbidden(format!("container cannot be connected to network {} because it is not a bridge network", n.name)));
+            return Err(Error::Forbidden(format!(
+                "container cannot be connected to network {} because it is not a bridge network",
+                n.name
+            )));
         }
         if c.networks.contains_key(&n.name) {
             return Err(Error::Forbidden(format!("endpoint with name {} already exists in network {}", c.name, n.name)));
@@ -826,12 +869,25 @@ impl Engine {
         }
         walk(&up, Path::new(""), &lowers, &mut out);
         // Mount points created by the runtime are not the user's changes.
-        let made: BTreeSet<String> = c.mounts.iter().map(|m| m.destination.clone()).chain(["/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/dev", "/proc", "/sys"].map(String::from)).collect();
+        let made: BTreeSet<String> = c
+            .mounts
+            .iter()
+            .map(|m| m.destination.clone())
+            .chain(["/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/dev", "/proc", "/sys"].map(String::from))
+            .collect();
         out.retain(|(k, p)| !(*k == 1 && made.contains(p)));
         Ok(out)
     }
 
-    pub fn commit(&self, key: &str, name: Option<&Reference>, author: Option<String>, message: Option<String>, config: Option<ContainerConfig>, pause: bool) -> Result<Image> {
+    pub fn commit(
+        &self,
+        key: &str,
+        name: Option<&Reference>,
+        author: Option<String>,
+        message: Option<String>,
+        config: Option<ContainerConfig>,
+        pause: bool,
+    ) -> Result<Image> {
         let c = self.find(key)?;
         let _g = self.store.in_use()?;
         let base = c.image_id.clone().ok_or_else(|| Error::Other("container has no base image".into()))?;
@@ -852,7 +908,12 @@ impl Engine {
         cfg.rootfs.diff_ids.push(layer.diff_id.clone());
         cfg.history.push(History { created: Some(now()), created_by: Some(c.argv().join(" ")), comment: message, ..Default::default() });
         let id = self.store.put_blob(&serde_json::to_vec(&cfg)?)?;
-        let mut layers = self.store.image(&base).map(|i| i.layers).unwrap_or_else(|_| c.layers.iter().map(|d| kanguro_image::store::LayerRef { diff_id: d.clone(), blob: None, media_type: String::new(), blob_size: 0 }).collect());
+        let mut layers = self.store.image(&base).map(|i| i.layers).unwrap_or_else(|_| {
+            c.layers
+                .iter()
+                .map(|d| kanguro_image::store::LayerRef { diff_id: d.clone(), blob: None, media_type: String::new(), blob_size: 0 })
+                .collect()
+        });
         layers.push(kanguro_image::store::LayerRef { diff_id: layer.diff_id, blob: None, media_type: String::new(), blob_size: 0 });
         let img = Image { id, repo_digests: Default::default(), layers, manifest: None, size: 0, parent: Some(base), last_tagged: None };
         let img = self.store.put_image(img, name.map(std::slice::from_ref).unwrap_or_default())?;
@@ -1037,7 +1098,13 @@ fn merge_image_config(c: &mut ContainerConfig, i: &ContainerConfig) {
             if h.test.is_empty() {
                 h.test = b.test.clone();
             }
-            for (a, b) in [(&mut h.interval, b.interval), (&mut h.timeout, b.timeout), (&mut h.start_period, b.start_period), (&mut h.start_interval, b.start_interval), (&mut h.retries, b.retries)] {
+            for (a, b) in [
+                (&mut h.interval, b.interval),
+                (&mut h.timeout, b.timeout),
+                (&mut h.start_period, b.start_period),
+                (&mut h.start_interval, b.start_interval),
+                (&mut h.retries, b.retries),
+            ] {
                 if *a == 0 {
                     *a = b;
                 }
@@ -1108,7 +1175,12 @@ mod tests {
     }
     #[test]
     fn image_defaults() {
-        let i = ContainerConfig { cmd: Some(vec!["nginx".into()]), entrypoint: Some(vec!["/e".into()]), env: vec!["A=1".into(), "B=1".into()], ..Default::default() };
+        let i = ContainerConfig {
+            cmd: Some(vec!["nginx".into()]),
+            entrypoint: Some(vec!["/e".into()]),
+            env: vec!["A=1".into(), "B=1".into()],
+            ..Default::default()
+        };
         let mut c = ContainerConfig { env: vec!["A=2".into()], ..Default::default() };
         merge_image_config(&mut c, &i);
         assert_eq!((c.env, c.cmd), (vec!["B=1".to_string(), "A=2".into()], Some(vec!["nginx".into()])));

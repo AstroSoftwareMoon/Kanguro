@@ -17,7 +17,11 @@ pub fn drop_in(unit: &str) -> PathBuf {
 }
 fn systemctl(args: &[&str]) -> Result<()> {
     let o = Command::new("systemctl").args(args).output()?;
-    if o.status.success() { Ok(()) } else { Err(Error::Other(format!("systemctl {}: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim()))) }
+    if o.status.success() {
+        Ok(())
+    } else {
+        Err(Error::Other(format!("systemctl {}: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim())))
+    }
 }
 
 /// Wings' own API, with the credentials of its configuration file.
@@ -50,7 +54,10 @@ impl Api {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .spawn()?;
-        let mut conf = format!("url = \"{}{path}\"\nrequest = \"{method}\"\nheader = \"Authorization: Bearer {}\"\nheader = \"Content-Type: application/json\"\nheader = \"Accept: application/json\"\nwrite-out = \"\\n%{{http_code}}\"\n", self.base, self.token);
+        let mut conf = format!(
+            "url = \"{}{path}\"\nrequest = \"{method}\"\nheader = \"Authorization: Bearer {}\"\nheader = \"Content-Type: application/json\"\nheader = \"Accept: application/json\"\nwrite-out = \"\\n%{{http_code}}\"\n",
+            self.base, self.token
+        );
         if let Some(b) = body {
             conf.push_str(&format!("data = \"{}\"\n", b.to_string().replace('\\', "\\\\").replace('"', "\\\"")));
         }
@@ -70,7 +77,11 @@ impl Api {
     }
     pub fn servers(&self) -> Result<Vec<(String, String)>> {
         let v = self.call("GET", "/api/servers", None)?;
-        Ok(v.as_array().into_iter().flatten().map(|s| (s["configuration"]["uuid"].as_str().unwrap_or("").to_string(), s["state"].as_str().unwrap_or("").to_string())).collect())
+        Ok(v.as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| (s["configuration"]["uuid"].as_str().unwrap_or("").to_string(), s["state"].as_str().unwrap_or("").to_string()))
+            .collect())
     }
     pub fn power(&self, id: &str, action: &str) -> Result<()> {
         self.call("POST", &format!("/api/servers/{id}/power"), Some(json!({"action": action, "wait_seconds": 30}))).map(|_| ())
@@ -137,7 +148,8 @@ fn start_servers(api: &Api, running: &[String], ui: &dyn Ui) -> Result<()> {
 
 pub fn to_kanguro(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, w: &Wings, ui: &dyn Ui) -> Result<u64> {
     let api = Api::from_config(&w.config)?;
-    let running: Vec<String> = if w.active { api.servers()?.into_iter().filter(|(_, s)| s != "offline").map(|x| x.0).collect() } else { vec![] };
+    let running: Vec<String> =
+        if w.active { api.servers()?.into_iter().filter(|(_, s)| s != "offline").map(|x| x.0).collect() } else { vec![] };
     ui.info(&format!("Pterodactyl: {} servers, {} running", w.servers.len(), running.len()));
     // Images first, while everything still runs.
     for s in &w.servers {

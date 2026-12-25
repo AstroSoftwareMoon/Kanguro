@@ -59,7 +59,9 @@ pub fn render(nets: &[(Network, Vec<Endpoint>)]) -> String {
                         Some(IpAddr::V4(h)) if !h.is_unspecified() => {
                             maps.entry("dnat4").or_default().push(format!("{h} . {pr} . {} : {c4} . {}", p.host_port, p.container_port))
                         }
-                        None | Some(IpAddr::V4(_)) => maps.entry("dnat4_any").or_default().push(format!("{pr} . {} : {c4} . {}", p.host_port, p.container_port)),
+                        None | Some(IpAddr::V4(_)) => {
+                            maps.entry("dnat4_any").or_default().push(format!("{pr} . {} : {c4} . {}", p.host_port, p.container_port))
+                        }
                         _ => {}
                     }
                 }
@@ -68,7 +70,9 @@ pub fn render(nets: &[(Network, Vec<Endpoint>)]) -> String {
                         Some(IpAddr::V6(h)) if !h.is_unspecified() => {
                             maps.entry("dnat6").or_default().push(format!("{h} . {pr} . {} : {c6} . {}", p.host_port, p.container_port))
                         }
-                        None | Some(IpAddr::V6(_)) => maps.entry("dnat6_any").or_default().push(format!("{pr} . {} : {c6} . {}", p.host_port, p.container_port)),
+                        None | Some(IpAddr::V6(_)) => {
+                            maps.entry("dnat6_any").or_default().push(format!("{pr} . {} : {c6} . {}", p.host_port, p.container_port))
+                        }
                         _ => {}
                     }
                 }
@@ -93,7 +97,10 @@ pub fn render(nets: &[(Network, Vec<Endpoint>)]) -> String {
     let dnat = "    fib daddr type local dnat ip to ip daddr . meta l4proto . th dport map @dnat4\n    fib daddr type local dnat ip to meta l4proto . th dport map @dnat4_any\n    fib daddr type local dnat ip6 to ip6 daddr . meta l4proto . th dport map @dnat6\n    fib daddr type local dnat ip6 to meta l4proto . th dport map @dnat6_any\n";
     let _ = write!(s, "  chain prerouting {{\n    type nat hook prerouting priority dstnat; policy accept;\n{dnat}  }}\n");
     // Loopback stays with the forwarder, which needs no route_localnet.
-    let _ = write!(s, "  chain output {{\n    type nat hook output priority dstnat; policy accept;\n    ip daddr 127.0.0.0/8 return\n    ip6 daddr ::1 return\n{dnat}  }}\n");
+    let _ = write!(
+        s,
+        "  chain output {{\n    type nat hook output priority dstnat; policy accept;\n    ip daddr 127.0.0.0/8 return\n    ip6 daddr ::1 return\n{dnat}  }}\n"
+    );
     let _ = write!(s, "  chain postrouting {{\n    type nat hook postrouting priority srcnat; policy accept;\n{post}  }}\n");
     let _ = write!(s, "  chain forward {{\n    type filter hook forward priority filter; policy accept;\n{fwd}  }}\n}}\n");
     s
@@ -202,8 +209,16 @@ mod tests {
     }
     #[test]
     fn rules_cover_ports_isolation_and_egress() {
-        let ports = [PortMapping::parse("0.0.0.0:25565:25565", None), PortMapping::parse("203.0.113.5:19132:19132/udp", None), PortMapping::parse("127.0.0.1:80:80", None)];
-        let ep = Endpoint { ipv4: Some("172.18.0.2".parse().unwrap()), ports: ports.into_iter().flat_map(|p| p.unwrap()).collect(), ..Default::default() };
+        let ports = [
+            PortMapping::parse("0.0.0.0:25565:25565", None),
+            PortMapping::parse("203.0.113.5:19132:19132/udp", None),
+            PortMapping::parse("127.0.0.1:80:80", None),
+        ];
+        let ep = Endpoint {
+            ipv4: Some("172.18.0.2".parse().unwrap()),
+            ports: ports.into_iter().flat_map(|p| p.unwrap()).collect(),
+            ..Default::default()
+        };
         let r = render(&[(net(false, &[("com.docker.network.host_ipv4", "203.0.113.5")]), vec![ep])]);
         assert!(r.contains("tcp . 25565 : 172.18.0.2 . 25565"));
         assert!(r.contains("203.0.113.5 . udp . 19132 : 172.18.0.2 . 19132"));

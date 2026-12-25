@@ -33,7 +33,8 @@ enum Tab {
     Images,
     Volumes,
 }
-const TABS: [(Tab, &str); 4] = [(Tab::Containers, "Containers"), (Tab::Projects, "Projects"), (Tab::Images, "Images"), (Tab::Volumes, "Volumes")];
+const TABS: [(Tab, &str); 4] =
+    [(Tab::Containers, "Containers"), (Tab::Projects, "Projects"), (Tab::Images, "Images"), (Tab::Volumes, "Volumes")];
 
 pub struct App {
     tab: Tab,
@@ -56,7 +57,23 @@ pub struct App {
 
 impl App {
     fn new() -> Self {
-        Self { tab: Tab::Containers, rows: vec![], images: vec![], volumes: vec![], prev: BTreeMap::new(), history: BTreeMap::new(), sel: TableState::default().with_selected(0), log: vec![], follow: true, scroll: 0, filter: String::new(), typing: false, message: None, confirm: None, big_log: false }
+        Self {
+            tab: Tab::Containers,
+            rows: vec![],
+            images: vec![],
+            volumes: vec![],
+            prev: BTreeMap::new(),
+            history: BTreeMap::new(),
+            sel: TableState::default().with_selected(0),
+            log: vec![],
+            follow: true,
+            scroll: 0,
+            filter: String::new(),
+            typing: false,
+            message: None,
+            confirm: None,
+            big_log: false,
+        }
     }
     fn refresh(&mut self, e: &Engine) {
         let mut rows = Vec::new();
@@ -81,11 +98,23 @@ impl App {
         rows.sort_by(|a, b| (!a.s.status.is_up(), &a.c.name).cmp(&(!b.s.status.is_up(), &b.c.name)));
         self.rows = rows;
         if self.tab == Tab::Images {
-            self.images = e.store.images().unwrap_or_default().iter().map(|i| [e.store.tags_of(&i.id).join(", "), i.id.short().to_string(), size(i.size)]).collect();
+            self.images = e
+                .store
+                .images()
+                .unwrap_or_default()
+                .iter()
+                .map(|i| [e.store.tags_of(&i.id).join(", "), i.id.short().to_string(), size(i.size)])
+                .collect();
             self.images.sort();
         }
         if self.tab == Tab::Volumes {
-            self.volumes = e.volumes.list().unwrap_or_default().iter().map(|v| [v.name.clone(), e.volume_users(&v.name).join(", "), v.mountpoint.clone()]).collect();
+            self.volumes = e
+                .volumes
+                .list()
+                .unwrap_or_default()
+                .iter()
+                .map(|v| [v.name.clone(), e.volume_users(&v.name).join(", "), v.mountpoint.clone()])
+                .collect();
         }
         let n = self.len();
         match self.sel.selected() {
@@ -98,10 +127,15 @@ impl App {
     fn load_log(&mut self, e: &Engine) {
         self.log.clear();
         if let Some(r) = self.current().cloned() {
-            let _ = read(&e.log_path(&r.c), &ReadOpts { tail: Some(500), ..Default::default() }, || false, |_, b| {
-                self.log.push(clean(&String::from_utf8_lossy(b)));
-                Ok(())
-            });
+            let _ = read(
+                &e.log_path(&r.c),
+                &ReadOpts { tail: Some(500), ..Default::default() },
+                || false,
+                |_, b| {
+                    self.log.push(clean(&String::from_utf8_lossy(b)));
+                    Ok(())
+                },
+            );
         }
     }
     fn len(&self) -> usize {
@@ -191,7 +225,18 @@ fn size(n: u64) -> String {
     if i == 0 { format!("{n} B") } else { format!("{v:.1} {}", ["", "KiB", "MiB", "GiB", "TiB"][i]) }
 }
 fn ports(s: &State) -> String {
-    let mut v: Vec<String> = s.ports.iter().map(|p| format!("{}→{}{}", p.host_port, p.container_port, if p.proto.as_str() == "tcp" { String::new() } else { format!("/{}", p.proto.as_str()) })).collect();
+    let mut v: Vec<String> = s
+        .ports
+        .iter()
+        .map(|p| {
+            format!(
+                "{}→{}{}",
+                p.host_port,
+                p.container_port,
+                if p.proto.as_str() == "tcp" { String::new() } else { format!("/{}", p.proto.as_str()) }
+            )
+        })
+        .collect();
     v.dedup();
     v.join(" ")
 }
@@ -200,13 +245,32 @@ pub fn draw(f: &mut Frame, a: &mut App) {
     let [top, main, bottom] = Layout::vertical([Constraint::Length(1), Constraint::Min(5), Constraint::Length(1)]).areas(f.area());
     let up = a.rows.iter().filter(|r| r.s.status.is_up()).count();
     let [l, r] = Layout::horizontal([Constraint::Min(20), Constraint::Length(34)]).areas(top);
-    let tabs = Tabs::new(TABS.iter().map(|t| t.1)).select(TABS.iter().position(|t| t.0 == a.tab)).style(Style::new().fg(Color::Gray)).highlight_style(Style::new().fg(TERRACOTTA).add_modifier(Modifier::BOLD)).divider("·");
+    let tabs = Tabs::new(TABS.iter().map(|t| t.1))
+        .select(TABS.iter().position(|t| t.0 == a.tab))
+        .style(Style::new().fg(Color::Gray))
+        .highlight_style(Style::new().fg(TERRACOTTA).add_modifier(Modifier::BOLD))
+        .divider("·");
     f.render_widget(tabs, l);
-    f.render_widget(Paragraph::new(format!("{up}/{} running  {}", a.rows.len(), size(a.rows.iter().map(|r| r.mem).sum()))).right_aligned().style(Style::new().fg(CREAM)), r);
+    f.render_widget(
+        Paragraph::new(format!("{up}/{} running  {}", a.rows.len(), size(a.rows.iter().map(|r| r.mem).sum())))
+            .right_aligned()
+            .style(Style::new().fg(CREAM)),
+        r,
+    );
 
-    let title = if a.typing || !a.filter.is_empty() { format!(" kanguro · /{}{} ", a.filter, if a.typing { "▏" } else { "" }) } else { " kanguro ".into() };
-    let block = |t: String| Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(TERRACOTTA)).title(Span::styled(t, Style::new().fg(CREAM).add_modifier(Modifier::BOLD)));
-    let head = |h: &[&'static str]| Row::new(h.iter().map(|x| Cell::from(*x))).style(Style::new().fg(TERRACOTTA).add_modifier(Modifier::BOLD));
+    let title = if a.typing || !a.filter.is_empty() {
+        format!(" kanguro · /{}{} ", a.filter, if a.typing { "▏" } else { "" })
+    } else {
+        " kanguro ".into()
+    };
+    let block = |t: String| {
+        Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(Style::new().fg(TERRACOTTA))
+            .title(Span::styled(t, Style::new().fg(CREAM).add_modifier(Modifier::BOLD)))
+    };
+    let head =
+        |h: &[&'static str]| Row::new(h.iter().map(|x| Cell::from(*x))).style(Style::new().fg(TERRACOTTA).add_modifier(Modifier::BOLD));
     let hl = Style::new().bg(Color::Rgb(70, 45, 35)).add_modifier(Modifier::BOLD);
     let (list, detail) = if a.big_log && a.tab == Tab::Containers {
         (Rect::default(), main)
@@ -238,17 +302,42 @@ pub fn draw(f: &mut Frame, a: &mut App) {
                         Cell::from(ports(&r.s)).style(Style::new().fg(CREAM)),
                     ])
                 });
-                let t = Table::new(rows, [Constraint::Length(1), Constraint::Fill(2), Constraint::Fill(2), Constraint::Fill(2), Constraint::Length(7), Constraint::Length(10), Constraint::Fill(2)]).header(head(&["", "NAME", "IMAGE", "STATUS", "CPU", "MEMORY", "PORTS"])).block(block(title)).row_highlight_style(hl);
+                let t = Table::new(
+                    rows,
+                    [
+                        Constraint::Length(1),
+                        Constraint::Fill(2),
+                        Constraint::Fill(2),
+                        Constraint::Fill(2),
+                        Constraint::Length(7),
+                        Constraint::Length(10),
+                        Constraint::Fill(2),
+                    ],
+                )
+                .header(head(&["", "NAME", "IMAGE", "STATUS", "CPU", "MEMORY", "PORTS"]))
+                .block(block(title))
+                .row_highlight_style(hl);
                 f.render_stateful_widget(t, list, &mut a.sel);
             }
             Tab::Projects => {
                 let p = a.projects();
-                let t = Table::new(p.iter().map(|p| Row::new(vec![p.0.clone(), format!("{}/{}", p.1, p.2), format!("{:.1}%", p.3), size(p.4)])), [Constraint::Fill(2), Constraint::Length(10), Constraint::Length(8), Constraint::Length(12)]).header(head(&["PROJECT", "RUNNING", "CPU", "MEMORY"])).block(block(title)).row_highlight_style(hl);
+                let t = Table::new(
+                    p.iter().map(|p| Row::new(vec![p.0.clone(), format!("{}/{}", p.1, p.2), format!("{:.1}%", p.3), size(p.4)])),
+                    [Constraint::Fill(2), Constraint::Length(10), Constraint::Length(8), Constraint::Length(12)],
+                )
+                .header(head(&["PROJECT", "RUNNING", "CPU", "MEMORY"]))
+                .block(block(title))
+                .row_highlight_style(hl);
                 f.render_stateful_widget(t, list, &mut a.sel);
             }
             Tab::Images | Tab::Volumes => {
-                let (rows, h) = if a.tab == Tab::Images { (&a.images, ["NAME", "ID", "SIZE"]) } else { (&a.volumes, ["NAME", "USED BY", "FOLDER"]) };
-                let t = Table::new(rows.iter().map(|r| Row::new(r.clone())), [Constraint::Fill(2), Constraint::Fill(1), Constraint::Fill(2)]).header(head(&h)).block(block(title)).row_highlight_style(hl);
+                let (rows, h) =
+                    if a.tab == Tab::Images { (&a.images, ["NAME", "ID", "SIZE"]) } else { (&a.volumes, ["NAME", "USED BY", "FOLDER"]) };
+                let t =
+                    Table::new(rows.iter().map(|r| Row::new(r.clone())), [Constraint::Fill(2), Constraint::Fill(1), Constraint::Fill(2)])
+                        .header(head(&h))
+                        .block(block(title))
+                        .row_highlight_style(hl);
                 f.render_stateful_widget(t, list, &mut a.sel);
             }
         }
@@ -265,7 +354,14 @@ pub fn draw(f: &mut Frame, a: &mut App) {
             f.render_widget(b, info);
             let [txt, spark] = Layout::vertical([Constraint::Min(3), Constraint::Length(4)]).areas(inner);
             let kv = |k: &str, v: String| Line::from(vec![Span::styled(format!("{k:<9}"), Style::new().fg(TERRACOTTA)), Span::raw(v)]);
-            let mut l = vec![kv("id", r.c.short_id().into()), kv("network", r.c.net_mode().into()), kv("restart", if r.c.host_config.restart_policy.is_none() { "no".into() } else { r.c.host_config.restart_policy.name.clone() })];
+            let mut l = vec![
+                kv("id", r.c.short_id().into()),
+                kv("network", r.c.net_mode().into()),
+                kv(
+                    "restart",
+                    if r.c.host_config.restart_policy.is_none() { "no".into() } else { r.c.host_config.restart_policy.name.clone() },
+                ),
+            ];
             if r.limit > 0 {
                 l.push(kv("memory", format!("{} / {}", size(r.mem), size(r.limit))));
             }
@@ -274,7 +370,8 @@ pub fn draw(f: &mut Frame, a: &mut App) {
                 l.push(kv("error", r.s.error.clone()));
             }
             f.render_widget(Paragraph::new(l).wrap(Wrap { trim: false }), txt);
-            let h: Vec<u64> = a.history.get(&r.c.id).map(|h| h.iter().rev().take(spark.width as usize).rev().copied().collect()).unwrap_or_default();
+            let h: Vec<u64> =
+                a.history.get(&r.c.id).map(|h| h.iter().rev().take(spark.width as usize).rev().copied().collect()).unwrap_or_default();
             f.render_widget(Sparkline::default().data(&h).style(Style::new().fg(TERRACOTTA)), spark);
         }
         let h = logs.height.saturating_sub(2);
@@ -286,7 +383,10 @@ pub fn draw(f: &mut Frame, a: &mut App) {
     let help = match (&a.confirm, &a.message) {
         (Some((_, q)), _) => Line::styled(format!(" {q}  y/n"), Style::new().fg(Color::Yellow)),
         (_, Some((m, t))) if t.elapsed() < Duration::from_secs(3) => Line::styled(format!(" {m}"), Style::new().fg(Color::Green)),
-        _ => Line::styled(" ↑↓ select  tab view  s start/stop  r restart  p pause  d remove  l logs  f follow  / filter  q quit", Style::new().fg(Color::DarkGray)),
+        _ => Line::styled(
+            " ↑↓ select  tab view  s start/stop  r restart  p pause  d remove  l logs  f follow  / filter  q quit",
+            Style::new().fg(Color::DarkGray),
+        ),
     };
     f.render_widget(Paragraph::new(help), bottom);
 }

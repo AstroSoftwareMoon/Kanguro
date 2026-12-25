@@ -18,12 +18,91 @@ pub const L_DIR: &str = "com.docker.compose.project.working_dir";
 pub const L_FILES: &str = "com.docker.compose.project.config_files";
 
 const KEYS: &[&str] = &[
-    "annotations", "attach", "blkio_config", "build", "cap_add", "cap_drop", "cgroup", "cgroup_parent", "command", "configs", "container_name", "cpu_count", "cpu_percent", "cpu_period", "cpu_quota",
-    "cpu_shares", "cpus", "cpuset", "depends_on", "deploy", "develop", "device_cgroup_rules", "devices", "dns", "dns_opt", "dns_search", "domainname", "entrypoint", "env_file", "environment", "expose",
-    "extends", "external_links", "extra_hosts", "gpus", "group_add", "healthcheck", "hostname", "image", "init", "ipc", "isolation", "labels", "label_file", "links", "logging", "mac_address", "mem_limit",
-    "mem_reservation", "mem_swappiness", "memswap_limit", "network_mode", "networks", "oom_kill_disable", "oom_score_adj", "pid", "pids_limit", "platform", "ports", "post_start", "pre_stop", "privileged",
-    "profiles", "pull_policy", "read_only", "restart", "runtime", "scale", "secrets", "security_opt", "shm_size", "stdin_open", "stop_grace_period", "stop_signal", "storage_opt", "sysctls", "tmpfs", "tty",
-    "ulimits", "user", "userns_mode", "uts", "volumes", "volumes_from", "working_dir",
+    "annotations",
+    "attach",
+    "blkio_config",
+    "build",
+    "cap_add",
+    "cap_drop",
+    "cgroup",
+    "cgroup_parent",
+    "command",
+    "configs",
+    "container_name",
+    "cpu_count",
+    "cpu_percent",
+    "cpu_period",
+    "cpu_quota",
+    "cpu_shares",
+    "cpus",
+    "cpuset",
+    "depends_on",
+    "deploy",
+    "develop",
+    "device_cgroup_rules",
+    "devices",
+    "dns",
+    "dns_opt",
+    "dns_search",
+    "domainname",
+    "entrypoint",
+    "env_file",
+    "environment",
+    "expose",
+    "extends",
+    "external_links",
+    "extra_hosts",
+    "gpus",
+    "group_add",
+    "healthcheck",
+    "hostname",
+    "image",
+    "init",
+    "ipc",
+    "isolation",
+    "labels",
+    "label_file",
+    "links",
+    "logging",
+    "mac_address",
+    "mem_limit",
+    "mem_reservation",
+    "mem_swappiness",
+    "memswap_limit",
+    "network_mode",
+    "networks",
+    "oom_kill_disable",
+    "oom_score_adj",
+    "pid",
+    "pids_limit",
+    "platform",
+    "ports",
+    "post_start",
+    "pre_stop",
+    "privileged",
+    "profiles",
+    "pull_policy",
+    "read_only",
+    "restart",
+    "runtime",
+    "scale",
+    "secrets",
+    "security_opt",
+    "shm_size",
+    "stdin_open",
+    "stop_grace_period",
+    "stop_signal",
+    "storage_opt",
+    "sysctls",
+    "tmpfs",
+    "tty",
+    "ulimits",
+    "user",
+    "userns_mode",
+    "uts",
+    "volumes",
+    "volumes_from",
+    "working_dir",
 ];
 /// Accepted but without effect here; the user is told.
 const IGNORED: &[&str] = &["isolation", "storage_opt", "cpu_count", "cpu_percent", "label_file"];
@@ -93,7 +172,11 @@ pub fn ports(s: &Value) -> Result<Vec<PortMapping>> {
     for p in s["ports"].as_array().into_iter().flatten() {
         if p.is_object() {
             let host = scalar(&p["published"]);
-            let ip = p["host_ip"].as_str().filter(|i| !i.is_empty()).map(|i| i.parse().map_err(|_| Error::Invalid(format!("invalid host_ip {i:?}")))).transpose()?;
+            let ip = p["host_ip"]
+                .as_str()
+                .filter(|i| !i.is_empty())
+                .map(|i| i.parse().map_err(|_| Error::Invalid(format!("invalid host_ip {i:?}"))))
+                .transpose()?;
             let proto = p["protocol"].as_str().unwrap_or("tcp");
             let t = scalar(&p["target"]);
             out.extend(PortMapping::parse(&if host.is_empty() { format!("{t}/{proto}") } else { format!("{host}:{t}/{proto}") }, ip)?);
@@ -107,16 +190,31 @@ pub fn ports(s: &Value) -> Result<Vec<PortMapping>> {
 
 pub fn replicas(s: &Value) -> usize {
     let d = &s["deploy"]["replicas"];
-    (if !d.is_null() { int(d) } else if !s["scale"].is_null() { int(&s["scale"]) } else { 1 }).max(0) as usize
+    (if !d.is_null() {
+        int(d)
+    } else if !s["scale"].is_null() {
+        int(&s["scale"])
+    } else {
+        1
+    })
+    .max(0) as usize
 }
 
 pub fn volume_name(p: &Project, k: &str) -> String {
     let v = &p.volumes.get(k).cloned().unwrap_or_default();
-    v["name"].as_str().or(v["external"]["name"].as_str()).map(str::to_string).unwrap_or_else(|| if is_external(v) { k.to_string() } else { format!("{}_{k}", p.name) })
+    v["name"]
+        .as_str()
+        .or(v["external"]["name"].as_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| if is_external(v) { k.to_string() } else { format!("{}_{k}", p.name) })
 }
 pub fn network_name(p: &Project, k: &str) -> String {
     let v = &p.networks.get(k).cloned().unwrap_or_default();
-    v["name"].as_str().or(v["external"]["name"].as_str()).map(str::to_string).unwrap_or_else(|| if is_external(v) { k.to_string() } else { format!("{}_{k}", p.name) })
+    v["name"]
+        .as_str()
+        .or(v["external"]["name"].as_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| if is_external(v) { k.to_string() } else { format!("{}_{k}", p.name) })
 }
 pub fn is_external(v: &Value) -> bool {
     flag(&v["external"]) || v["external"].is_object()
@@ -156,14 +254,24 @@ fn file_mount(e: &Engine, p: &Project, kind: &str, r: &Value) -> Result<Mount> {
             std::fs::set_permissions(files_dir(e, p), std::fs::Permissions::from_mode(0o700))?;
             let f = d.join(kanguro_image::Digest::of(format!("{src}\0{b}").as_bytes()).short());
             kanguro_image::fsutil::write_atomic_mode(&f, b.as_bytes(), 0o444)?;
-            let mode = long["mode"].as_u64().map(|m| m as u32).or_else(|| long["mode"].as_str().and_then(|m| u32::from_str_radix(m, 8).ok()));
+            let mode =
+                long["mode"].as_u64().map(|m| m as u32).or_else(|| long["mode"].as_str().and_then(|m| u32::from_str_radix(m, 8).ok()));
             if let Some(m) = mode {
                 std::fs::set_permissions(&f, std::fs::Permissions::from_mode(m))?;
             }
             f
         }
-        _ if is_external(def) => return Err(Error::Unsupported(format!("external {kind} need Swarm, which Kanguro does not have: use file: or environment: for {src}"))),
-        _ => return Err(Error::Invalid(format!("{} {src} has no file, environment or content (or its variable is not set)", kind.trim_end_matches('s')))),
+        _ if is_external(def) => {
+            return Err(Error::Unsupported(format!(
+                "external {kind} need Swarm, which Kanguro does not have: use file: or environment: for {src}"
+            )));
+        }
+        _ => {
+            return Err(Error::Invalid(format!(
+                "{} {src} has no file, environment or content (or its variable is not set)",
+                kind.trim_end_matches('s')
+            )));
+        }
     };
     Ok(Mount { typ: "bind".into(), source: file.display().to_string(), target, read_only: true, ..Default::default() })
 }
@@ -234,7 +342,13 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
             continue;
         }
         let t = v["type"].as_str().unwrap_or("volume");
-        let mut m = Mount { typ: t.into(), source: v["source"].as_str().unwrap_or("").into(), target: v["target"].as_str().unwrap_or("").into(), read_only: flag(&v["read_only"]), ..Default::default() };
+        let mut m = Mount {
+            typ: t.into(),
+            source: v["source"].as_str().unwrap_or("").into(),
+            target: v["target"].as_str().unwrap_or("").into(),
+            read_only: flag(&v["read_only"]),
+            ..Default::default()
+        };
         match t {
             "volume" => {
                 if !m.source.is_empty() {
@@ -242,7 +356,10 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
                 }
                 m.volume_options = Some(json!({"NoCopy": v["volume"]["nocopy"] == true, "Subpath": v["volume"]["subpath"]}));
             }
-            "bind" => m.bind_options = Some(json!({"Propagation": v["bind"]["propagation"], "CreateMountpoint": v["bind"]["create_host_path"] != false})),
+            "bind" => {
+                m.bind_options =
+                    Some(json!({"Propagation": v["bind"]["propagation"], "CreateMountpoint": v["bind"]["create_host_path"] != false}))
+            }
             "tmpfs" => m.tmpfs_options = Some(json!({"SizeBytes": bytes(&v["tmpfs"]["size"], "tmpfs size")?, "Mode": v["tmpfs"]["mode"]})),
             _ => {}
         }
@@ -269,8 +386,17 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
     }
     match &s["gpus"] {
         Value::Null => {}
-        Value::Array(a) => requests.extend(a.iter().map(|r| DeviceRequest { count: if r["count"].is_null() || r["count"] == "all" { -1 } else { int(&r["count"]) }, device_ids: strings(&r["device_ids"]), capabilities: vec![vec!["gpu".into()]], ..Default::default() })),
-        g => requests.push(DeviceRequest { count: if g == "all" { -1 } else { int(g) }, capabilities: vec![vec!["gpu".into()]], ..Default::default() }),
+        Value::Array(a) => requests.extend(a.iter().map(|r| DeviceRequest {
+            count: if r["count"].is_null() || r["count"] == "all" { -1 } else { int(&r["count"]) },
+            device_ids: strings(&r["device_ids"]),
+            capabilities: vec![vec!["gpu".into()]],
+            ..Default::default()
+        })),
+        g => requests.push(DeviceRequest {
+            count: if g == "all" { -1 } else { int(g) },
+            capabilities: vec![vec!["gpu".into()]],
+            ..Default::default()
+        }),
     }
     let mut ulimits = Vec::new();
     for (k, v) in s["ulimits"].as_object().into_iter().flatten() {
@@ -282,7 +408,11 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
         memory_reservation: bytes(&pick(&s["mem_reservation"], &d["reservations"]["memory"]), "memory reservation")?,
         memory_swap: bytes(&s["memswap_limit"], "memswap_limit")?,
         memory_swappiness: s["mem_swappiness"].as_i64(),
-        nano_cpus: if cpus.is_empty() { 0 } else { (cpus.parse::<f64>().map_err(|_| Error::Invalid(format!("service {n}: invalid cpus {cpus:?}")))? * 1e9) as i64 },
+        nano_cpus: if cpus.is_empty() {
+            0
+        } else {
+            (cpus.parse::<f64>().map_err(|_| Error::Invalid(format!("service {n}: invalid cpus {cpus:?}")))? * 1e9) as i64
+        },
         cpu_shares: int(&s["cpu_shares"]),
         cpu_period: nanos(&s["cpu_period"]).map(|_| int(&s["cpu_period"]))?,
         cpu_quota: int(&s["cpu_quota"]),
@@ -295,7 +425,11 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
             .into_iter()
             .flatten()
             .map(|v| match v {
-                Value::Object(_) => Ok(DeviceMapping { path_on_host: scalar(&v["source"]), path_in_container: scalar(&v["target"]), cgroup_permissions: v["permissions"].as_str().unwrap_or("rwm").into() }),
+                Value::Object(_) => Ok(DeviceMapping {
+                    path_on_host: scalar(&v["source"]),
+                    path_in_container: scalar(&v["target"]),
+                    cgroup_permissions: v["permissions"].as_str().unwrap_or("rwm").into(),
+                }),
                 v if scalar(v).contains('=') => Ok(DeviceMapping { path_on_host: scalar(v), ..Default::default() }),
                 v => DeviceMapping::parse(&scalar(v)),
             })
@@ -324,7 +458,11 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
             let name = network_name(p, k);
             let mut aliases = strings(&v["aliases"]);
             aliases.push(n.to_string());
-            let ip = EndpointIpam { ipv4_address: v["ipv4_address"].as_str().unwrap_or("").into(), ipv6_address: v["ipv6_address"].as_str().unwrap_or("").into(), ..Default::default() };
+            let ip = EndpointIpam {
+                ipv4_address: v["ipv4_address"].as_str().unwrap_or("").into(),
+                ipv6_address: v["ipv6_address"].as_str().unwrap_or("").into(),
+                ..Default::default()
+            };
             let prio = int(&v["gw_priority"]).max(int(&v["priority"]));
             if main.as_ref().is_none_or(|(m, _)| prio > *m) {
                 main = Some((prio, name.clone()));
@@ -375,7 +513,14 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
         dns: strings(&s["dns"]),
         dns_options: strings(&s["dns_opt"]),
         dns_search: strings(&s["dns_search"]),
-        extra_hosts: some(s["extra_hosts"].as_object().into_iter().flatten().flat_map(|(k, v)| strings(v).into_iter().map(move |ip| format!("{k}:{ip}"))).collect()),
+        extra_hosts: some(
+            s["extra_hosts"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .flat_map(|(k, v)| strings(v).into_iter().map(move |ip| format!("{k}:{ip}")))
+                .collect(),
+        ),
         group_add: some(strings(&s["group_add"])),
         ipc_mode: refer("ipc")?,
         pid_mode: refer("pid")?,
@@ -383,7 +528,13 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
         privileged: flag(&s["privileged"]),
         readonly_rootfs: flag(&s["read_only"]),
         security_opt: some(strings(&s["security_opt"]).into_iter().map(|o| load_seccomp(o, &p.dir)).collect::<Result<_>>()?),
-        tmpfs: Some(strings(&s["tmpfs"]).into_iter().map(|t| t.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((t.clone(), String::new()))).collect::<StrMap>()).filter(|t| !t.is_empty()),
+        tmpfs: Some(
+            strings(&s["tmpfs"])
+                .into_iter()
+                .map(|t| t.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((t.clone(), String::new())))
+                .collect::<StrMap>(),
+        )
+        .filter(|t| !t.is_empty()),
         uts_mode: g("uts"),
         userns_mode: g("userns_mode"),
         shm_size: bytes(&s["shm_size"], "shm_size")?,
@@ -410,7 +561,11 @@ pub fn body(e: &Engine, p: &Project, n: &str, num: usize, id_of: &dyn Fn(&str) -
         mac_address: s["mac_address"].as_str().map(str::to_string),
         labels,
         stop_signal: s["stop_signal"].as_str().map(str::to_string),
-        stop_timeout: if s["stop_grace_period"].is_null() { None } else { Some((nanos(&s["stop_grace_period"])? + 999_999_999) / 1_000_000_000) },
+        stop_timeout: if s["stop_grace_period"].is_null() {
+            None
+        } else {
+            Some((nanos(&s["stop_grace_period"])? + 999_999_999) / 1_000_000_000)
+        },
         ..Default::default()
     };
     let name = s["container_name"].as_str().map(str::to_string).unwrap_or_else(|| format!("{}-{n}-{num}", p.name));
@@ -420,7 +575,10 @@ fn load_seccomp(o: String, dir: &Path) -> Result<String> {
     match o.strip_prefix("seccomp:").or(o.strip_prefix("seccomp=")) {
         Some(f) if f != "unconfined" && f != "builtin" => {
             let p = dir.join(f);
-            Ok(format!("seccomp={}", std::fs::read_to_string(&p).map_err(|e| Error::NotFound(format!("seccomp profile {}: {e}", p.display())))?))
+            Ok(format!(
+                "seccomp={}",
+                std::fs::read_to_string(&p).map_err(|e| Error::NotFound(format!("seccomp profile {}: {e}", p.display())))?
+            ))
         }
         _ => Ok(o),
     }

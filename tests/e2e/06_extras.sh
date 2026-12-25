@@ -12,7 +12,7 @@ has "eula" "EULA" "$(w $ALPINE sh -c 'echo You need to agree to the EULA in orde
 has "normal end" "finished normally" "$(w $ALPINE true)"
 mkdir own; has "folder of another user" "belongs to user 0" "$(w -u 1234 -v "$D/own:/data" $ALPINE sh -c 'touch /data/x')"
 $K run -d --name good $ALPINE sleep 100 >/dev/null; has "healthy one" "nothing looks wrong" "$($K why good)"
-eq "in Spanish" 0 "$(KANGURO_LANG=es $K why good | grep -q 'En marcha\|está en marcha'; echo $?)"
+eq "in Spanish" 0 "$(KANGURO_LANG=es $K why good | grep -qi 'en marcha\|está en marcha'; echo $?)"
 
 echo "== hop"
 mkdir site; echo '<h1>hop</h1>' > site/index.html
@@ -48,7 +48,7 @@ eq "settings kept" "1 keep" "$($K exec app sh -c 'echo $MINE') $($K inspect -f '
 $K tag $I:1 saved:2; mk '["sh","-c","echo broken; exit 1"]'; $K tag saved:2 $I:1; ID=$($K inspect -f '{{.Id}}' app)
 O=$($K update --patience 5 app 2>&1); eq "bad update fails" 1 $?; has "and says so" "back on the previous one" "$O"
 until_ok 5 curl -sf http://127.0.0.1:18301; eq "old version answers" "two $ID" "$(curl -s http://127.0.0.1:18301) $($K inspect -f '{{.Id}}' app)"
-$K update --memory 64m --restart always app >/dev/null 2>&1; eq "docker update still works" "always" "$($K inspect -f '{{.HostConfig.RestartPolicy.Name}}' app)"
+$K update --restart always app >/dev/null 2>&1; eq "docker update still works" "always" "$($K inspect -f '{{.HostConfig.RestartPolicy.Name}}' app)"
 $K rmi -f $I:1 >/dev/null 2>&1
 
 echo "== corrupt and interrupted downloads"

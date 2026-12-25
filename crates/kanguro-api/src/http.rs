@@ -104,7 +104,10 @@ impl Req {
         self.q(k).is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "0" | "no" | "false" | "none"))
     }
     pub fn num(&self, k: &str) -> Result<Option<i64>> {
-        self.q(k).filter(|v| !v.is_empty()).map(|v| v.parse().map_err(|_| Error::Invalid(format!("invalid value for {k}: {v:?}")))).transpose()
+        self.q(k)
+            .filter(|v| !v.is_empty())
+            .map(|v| v.parse().map_err(|_| Error::Invalid(format!("invalid value for {k}: {v:?}"))))
+            .transpose()
     }
     pub fn header(&self, k: &str) -> &str {
         self.inner.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("")
@@ -124,7 +127,8 @@ impl Req {
         Ok(out)
     }
     pub async fn body(self, max: usize) -> Result<Bytes> {
-        let b = Limited::new(self.inner.into_body(), max).collect().await.map_err(|e| Error::Invalid(format!("reading request body: {e}")))?;
+        let b =
+            Limited::new(self.inner.into_body(), max).collect().await.map_err(|e| Error::Invalid(format!("reading request body: {e}")))?;
         Ok(b.to_bytes())
     }
     pub async fn json<T: DeserializeOwned>(self) -> Result<T> {
@@ -169,15 +173,13 @@ pub fn decode(s: &str) -> String {
     let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
     while i < b.len() {
         match b[i] {
-            b'%' => {
-                match b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                    Some(x) => {
-                        out.push(x);
-                        i += 2;
-                    }
-                    None => out.push(b'%'),
+            b'%' => match b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                Some(x) => {
+                    out.push(x);
+                    i += 2;
                 }
-            }
+                None => out.push(b'%'),
+            },
             b'+' => out.push(b' '),
             c => out.push(c),
         }
@@ -200,19 +202,34 @@ async fn handle(e: Engine, req: Request<Incoming>) -> Resp {
     let raw = req.uri().path().to_string();
     let max = parse_version(API_VERSION).expect("constant");
     let min = parse_version(MIN_API_VERSION).expect("constant");
-    let (version, path) = match raw.strip_prefix("/v").and_then(|r| r.split_once('/')).and_then(|(v, p)| parse_version(v).map(|v| (v, format!("/{p}")))) {
-        Some(x) => x,
-        None => (max, raw.clone()),
-    };
+    let (version, path) =
+        match raw.strip_prefix("/v").and_then(|r| r.split_once('/')).and_then(|(v, p)| parse_version(v).map(|v| (v, format!("/{p}")))) {
+            Some(x) => x,
+            None => (max, raw.clone()),
+        };
     let head = req.method() == Method::HEAD;
     let quiet = path == "/_ping";
     let method = req.method().clone();
     let mut r = if version > max {
         error(400, &format!("client version {}.{} is too new. Maximum supported API version is {API_VERSION}", version.0, version.1))
     } else if version < min {
-        error(400, &format!("client version {}.{} is too old. Minimum supported API version is {MIN_API_VERSION}, please upgrade your client to a newer version", version.0, version.1))
+        error(
+            400,
+            &format!(
+                "client version {}.{} is too old. Minimum supported API version is {MIN_API_VERSION}, please upgrade your client to a newer version",
+                version.0, version.1
+            ),
+        )
     } else {
-        let query = req.uri().query().unwrap_or("").split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, ""))).map(|(a, b)| (decode(a), decode(b))).collect();
+        let query = req
+            .uri()
+            .query()
+            .unwrap_or("")
+            .split('&')
+            .filter(|p| !p.is_empty())
+            .map(|p| p.split_once('=').unwrap_or((p, "")))
+            .map(|(a, b)| (decode(a), decode(b)))
+            .collect();
         let r = Req { method: method.clone(), path: path.split('/').map(decode).collect::<Vec<_>>().join("/"), query, version, inner: req };
         match crate::route(e, r).await {
             Ok(r) => r,
@@ -227,7 +244,12 @@ async fn handle(e: Engine, req: Request<Incoming>) -> Resp {
         tracing::debug!("{method} {raw} -> {}", r.status().as_u16());
     }
     let h = r.headers_mut();
-    for (k, v) in [("api-version", API_VERSION), ("docker-experimental", "false"), ("ostype", "linux"), ("server", concat!("Kanguro/", env!("CARGO_PKG_VERSION"), " (linux)"))] {
+    for (k, v) in [
+        ("api-version", API_VERSION),
+        ("docker-experimental", "false"),
+        ("ostype", "linux"),
+        ("server", concat!("Kanguro/", env!("CARGO_PKG_VERSION"), " (linux)")),
+    ] {
         h.insert(k, v.parse().expect("static header"));
     }
     if head {
@@ -242,14 +264,20 @@ pub async fn serve_connection(e: Engine, io: UnixStream) {
         let e = e.clone();
         async move { Ok::<_, std::convert::Infallible>(handle(e, req).await) }
     });
-    if let Err(e) = hyper::server::conn::http1::Builder::new().half_close(true).serve_connection(TokioIo::new(io), svc).with_upgrades().await {
+    if let Err(e) =
+        hyper::server::conn::http1::Builder::new().half_close(true).serve_connection(TokioIo::new(io), svc).with_upgrades().await
+    {
         tracing::debug!("connection ended: {e}");
     }
 }
 
 /// Response for a hijacked stream, and the future that yields the client's
 /// socket with any input that arrived early.
-pub fn hijack(req: Request<Incoming>, tty: bool, version: (u32, u32)) -> Result<(Resp, impl Future<Output = Result<(OwnedFd, Vec<u8>)>> + Send)> {
+pub fn hijack(
+    req: Request<Incoming>,
+    tty: bool,
+    version: (u32, u32),
+) -> Result<(Resp, impl Future<Output = Result<(OwnedFd, Vec<u8>)>> + Send)> {
     let mut r = empty(101)?;
     let ctype = if tty || version < (1, 42) { "application/vnd.docker.raw-stream" } else { "application/vnd.docker.multiplexed-stream" };
     let h = r.headers_mut();

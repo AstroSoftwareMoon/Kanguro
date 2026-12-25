@@ -172,7 +172,10 @@ pub fn pull(e: &Engine, image: &str, platform: Option<&str>) -> Result<kanguro_i
 }
 
 fn ago(t: Option<&String>) -> String {
-    t.and_then(|t| parse_time(t)).filter(|t| t.timestamp() > 0).map(|t| format!("{} ago", human_duration((chrono::Utc::now() - t).num_seconds()))).unwrap_or_else(|| "N/A".into())
+    t.and_then(|t| parse_time(t))
+        .filter(|t| t.timestamp() > 0)
+        .map(|t| format!("{} ago", human_duration((chrono::Utc::now() - t).num_seconds())))
+        .unwrap_or_else(|| "N/A".into())
 }
 
 pub fn run(c: Cmd) -> Result<i32> {
@@ -194,7 +197,9 @@ pub fn run(c: Cmd) -> Result<i32> {
             block_on(kanguro_image::pull::push(&e.store, &r, None, Arc::new(term::TermProgress::new())))?;
             Ok(0)
         }
-        Cmd::Images { quiet, digests, filter, format, no_trunc, all, reference } => list(quiet, digests, &filter, format, no_trunc, all, reference),
+        Cmd::Images { quiet, digests, filter, format, no_trunc, all, reference } => {
+            list(quiet, digests, &filter, format, no_trunc, all, reference)
+        }
         Cmd::Rmi { force, images } | Cmd::Image { cmd: ImageCmd::Rm { force, images } } => {
             let e = open()?;
             each(&images, |i| {
@@ -217,7 +222,9 @@ pub fn run(c: Cmd) -> Result<i32> {
                     r?;
                     std::fs::rename(tmp, f)?;
                 }
-                None if std::io::stdout().is_terminal() => return Err(Error::Invalid("cowardly refusing to save to a terminal. Use the -o flag or redirect".into())),
+                None if std::io::stdout().is_terminal() => {
+                    return Err(Error::Invalid("cowardly refusing to save to a terminal. Use the -o flag or redirect".into()));
+                }
                 None => kanguro_image::archive::save(&e.store, &images, std::io::BufWriter::new(std::io::stdout().lock()))?,
             }
             Ok(0)
@@ -228,7 +235,9 @@ pub fn run(c: Cmd) -> Result<i32> {
             let p = term::TermProgress::new();
             let r: Box<dyn Read> = match input {
                 Some(f) => Box::new(std::fs::File::open(&f).map_err(|x| Error::NotFound(format!("open {f}: {x}")))?),
-                None if std::io::stdin().is_terminal() => return Err(Error::Invalid("requested load from stdin, but stdin is empty; use -i file.tar".into())),
+                None if std::io::stdin().is_terminal() => {
+                    return Err(Error::Invalid("requested load from stdin, but stdin is empty; use -i file.tar".into()));
+                }
                 None => Box::new(std::io::stdin().lock()),
             };
             for (i, names) in kanguro_image::archive::load(&e.store, r, &p)? {
@@ -242,7 +251,11 @@ pub fn run(c: Cmd) -> Result<i32> {
         Cmd::Import { message, file, image } => {
             let e = open()?;
             let r = image.as_deref().map(Reference::parse).transpose()?;
-            let src: Box<dyn Read> = if file == "-" { Box::new(std::io::stdin().lock()) } else { Box::new(std::fs::File::open(&file).map_err(|x| Error::NotFound(format!("open {file}: {x}")))?) };
+            let src: Box<dyn Read> = if file == "-" {
+                Box::new(std::io::stdin().lock())
+            } else {
+                Box::new(std::fs::File::open(&file).map_err(|x| Error::NotFound(format!("open {file}: {x}")))?)
+            };
             println!("{}", kanguro_image::archive::import(&e.store, src, r.as_ref(), message.as_deref(), None)?.id);
             Ok(0)
         }
@@ -253,12 +266,22 @@ pub fn run(c: Cmd) -> Result<i32> {
             let mut layers = i.layers.iter();
             let mut rows = Vec::new();
             for h in &cfg.history {
-                let size = if h.empty_layer { 0 } else { layers.next().and_then(|l| e.store.layer_meta(&l.diff_id).ok()).map(|m| m.size).unwrap_or(0) };
+                let size = if h.empty_layer {
+                    0
+                } else {
+                    layers.next().and_then(|l| e.store.layer_meta(&l.diff_id).ok()).map(|m| m.size).unwrap_or(0)
+                };
                 let mut by = h.created_by.clone().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
                 if !no_trunc && by.chars().count() > 60 {
                     by = by.chars().take(59).collect::<String>() + "…";
                 }
-                rows.push(vec!["<missing>".to_string(), ago(h.created.as_ref()), by, term::size(size), h.comment.clone().unwrap_or_default()]);
+                rows.push(vec![
+                    "<missing>".to_string(),
+                    ago(h.created.as_ref()),
+                    by,
+                    term::size(size),
+                    h.comment.clone().unwrap_or_default(),
+                ]);
             }
             rows.reverse();
             if let Some(f) = rows.first_mut() {
@@ -272,7 +295,8 @@ pub fn run(c: Cmd) -> Result<i32> {
             Ok(0)
         }
         Cmd::Login { username, password_stdin, server } => {
-            let server = server.trim_start_matches("https://").split('/').next().unwrap_or("docker.io").replace("index.docker.io", "docker.io");
+            let server =
+                server.trim_start_matches("https://").split('/').next().unwrap_or("docker.io").replace("index.docker.io", "docker.io");
             let ask = |q: &str| -> Result<String> {
                 eprint!("{q}");
                 std::io::stderr().flush()?;
@@ -299,7 +323,11 @@ pub fn run(c: Cmd) -> Result<i32> {
             Ok(0)
         }
         Cmd::Logout { server } => {
-            if creds::erase(&server)? { term::ok(tr!("Removed the login for {}", server)) } else { term::note(tr!("Not logged in to {}", server)) }
+            if creds::erase(&server)? {
+                term::ok(tr!("Removed the login for {}", server))
+            } else {
+                term::note(tr!("Not logged in to {}", server))
+            }
             Ok(0)
         }
         Cmd::Image { cmd: ImageCmd::Ls { quiet, filter, format } } => list(quiet, false, &filter, format, false, false, None),
@@ -315,7 +343,13 @@ pub fn run(c: Cmd) -> Result<i32> {
             }
         }
         Cmd::Image { cmd: ImageCmd::Prune { all, force } } => {
-            if !force && !term::confirm(&if all { tr!("Remove every image that no container uses?") } else { tr!("Remove images without a name that no container uses?") }) {
+            if !force
+                && !term::confirm(&if all {
+                    tr!("Remove every image that no container uses?")
+                } else {
+                    tr!("Remove images without a name that no container uses?")
+                })
+            {
                 return Ok(1);
             }
             let (d, n) = prune(&open()?, all)?;
@@ -363,7 +397,15 @@ fn read_password() -> Result<String> {
     Ok(l.trim_end_matches(['\n', '\r']).to_string())
 }
 
-fn list(quiet: bool, digests: bool, filter: &[String], format: Option<String>, no_trunc: bool, all: bool, reference: Option<String>) -> Result<i32> {
+fn list(
+    quiet: bool,
+    digests: bool,
+    filter: &[String],
+    format: Option<String>,
+    no_trunc: bool,
+    all: bool,
+    reference: Option<String>,
+) -> Result<i32> {
     let e = open()?;
     let mut f = parse_filters(filter)?;
     f.extend(reference.map(|r| ("reference".to_string(), r)));
@@ -375,7 +417,9 @@ fn list(quiet: bool, digests: bool, filter: &[String], format: Option<String>, n
         let dangling = tags.is_empty();
         let ok = f.iter().all(|(k, v)| match k.as_str() {
             "dangling" => dangling == (v == "true"),
-            "label" => v.split_once('=').map_or(cfg.config.labels.contains_key(v), |(a, b)| cfg.config.labels.get(a).is_some_and(|x| x == b)),
+            "label" => {
+                v.split_once('=').map_or(cfg.config.labels.contains_key(v), |(a, b)| cfg.config.labels.get(a).is_some_and(|x| x == b))
+            }
             "reference" => tags.iter().any(|t| glob(v, t) || glob(v, t.rsplit_once(':').map_or(t, |x| x.0))),
             _ => true,
         });
@@ -383,9 +427,29 @@ fn list(quiet: bool, digests: bool, filter: &[String], format: Option<String>, n
         if !ok || hide {
             continue;
         }
-        let names: Vec<(String, String)> = if dangling { vec![(i.repo_digests.iter().next().and_then(|d| Reference::parse(d).ok()).map(|r| r.familiar_name()).unwrap_or_else(|| "<none>".into()), "<none>".into())] } else { tags.iter().map(|t| t.rsplit_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((t.clone(), "<none>".into()))).collect() };
+        let names: Vec<(String, String)> = if dangling {
+            vec![(
+                i.repo_digests
+                    .iter()
+                    .next()
+                    .and_then(|d| Reference::parse(d).ok())
+                    .map(|r| r.familiar_name())
+                    .unwrap_or_else(|| "<none>".into()),
+                "<none>".into(),
+            )]
+        } else {
+            tags.iter()
+                .map(|t| t.rsplit_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((t.clone(), "<none>".into())))
+                .collect()
+        };
         for (repo, tag) in names {
-            let dg = i.repo_digests.iter().find(|d| Reference::parse(d).is_ok_and(|r| r.familiar_name() == repo)).and_then(|d| d.split_once('@')).map(|x| x.1.to_string()).unwrap_or_else(|| "<none>".into());
+            let dg = i
+                .repo_digests
+                .iter()
+                .find(|d| Reference::parse(d).is_ok_and(|r| r.familiar_name() == repo))
+                .and_then(|d| d.split_once('@'))
+                .map(|x| x.1.to_string())
+                .unwrap_or_else(|| "<none>".into());
             rows.push((
                 cfg.created.clone().unwrap_or_default(),
                 json!({"Repository": repo, "Tag": tag, "ID": if no_trunc { i.id.to_string() } else { i.id.short().to_string() }, "Digest": dg, "CreatedSince": ago(cfg.created.as_ref()), "CreatedAt": cfg.created, "Size": term::size(i.size), "Containers": if used { "1" } else { "0" }}),
@@ -411,7 +475,10 @@ fn list(quiet: bool, digests: bool, filter: &[String], format: Option<String>, n
         cols.insert(2, "Digest");
         head.insert(2, "DIGEST");
     }
-    term::table(&head, &rows.iter().map(|(_, r)| cols.iter().map(|c| r[*c].as_str().unwrap_or("").to_string()).collect()).collect::<Vec<_>>());
+    term::table(
+        &head,
+        &rows.iter().map(|(_, r)| cols.iter().map(|c| r[*c].as_str().unwrap_or("").to_string()).collect()).collect::<Vec<_>>(),
+    );
     Ok(0)
 }
 

@@ -94,7 +94,9 @@ pub fn matches(v: &Value, filters: &[(String, String)]) -> bool {
         match *k {
             "type" => vals.any(|x| v["Type"] == x),
             "event" => vals.any(|x| v["Action"].as_str().is_some_and(|a| a == x || a.split(':').next() == Some(x))),
-            "container" | "network" | "volume" => vals.any(|x| v["Type"] == **k && (attr["name"] == x || v["Actor"]["ID"].as_str().is_some_and(|i| i.starts_with(x))) || attr[*k] == x),
+            "container" | "network" | "volume" => vals.any(|x| {
+                v["Type"] == **k && (attr["name"] == x || v["Actor"]["ID"].as_str().is_some_and(|i| i.starts_with(x))) || attr[*k] == x
+            }),
             "image" => vals.any(|x| attr["image"] == x || v["Type"] == "image" && attr["name"] == x),
             "label" => vals.all(|x| match x.split_once('=') {
                 Some((a, b)) => attr[a] == b,

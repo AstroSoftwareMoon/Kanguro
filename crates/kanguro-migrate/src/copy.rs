@@ -111,11 +111,24 @@ pub fn mirror(src: &Path, dst: &Path, earlier: Option<SystemTime>, progress: &(d
 }
 
 fn same(a: &fs::Metadata, b: &fs::Metadata, safe: Option<i64>) -> bool {
-    a.len() == b.len() && (a.mtime(), a.mtime_nsec()) == (b.mtime(), b.mtime_nsec()) && a.mode() == b.mode() && (a.uid(), a.gid()) == (b.uid(), b.gid()) && safe.is_some_and(|s| a.mtime() < s && a.ctime() < s)
+    a.len() == b.len()
+        && (a.mtime(), a.mtime_nsec()) == (b.mtime(), b.mtime_nsec())
+        && a.mode() == b.mode()
+        && (a.uid(), a.gid()) == (b.uid(), b.gid())
+        && safe.is_some_and(|s| a.mtime() < s && a.ctime() < s)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn plan(src: &Path, dst: &Path, safe: Option<i64>, st: &mut Stats, jobs: &mut Vec<Job>, dirs: &mut Vec<(PathBuf, PathBuf)>, links: &mut HashMap<(u64, u64), PathBuf>, late: &mut Vec<(PathBuf, PathBuf)>) -> Result<()> {
+fn plan(
+    src: &Path,
+    dst: &Path,
+    safe: Option<i64>,
+    st: &mut Stats,
+    jobs: &mut Vec<Job>,
+    dirs: &mut Vec<(PathBuf, PathBuf)>,
+    links: &mut HashMap<(u64, u64), PathBuf>,
+    late: &mut Vec<(PathBuf, PathBuf)>,
+) -> Result<()> {
     dirs.push((src.into(), dst.into()));
     let mut names = std::collections::HashSet::new();
     for e in fs::read_dir(src).ctx(src.display())? {

@@ -243,7 +243,17 @@ pub fn run(c: Cmd) -> Result<i32> {
             let v = kanguro_runtime::inspect::version();
             match format {
                 Some(f) if f != "json" => println!("{}", tmpl::render(&f, &json!({"Client": v, "Server": v})).map_err(Error::Invalid)?),
-                None if !term::json() => println!("{} {}\n {} {} · API {} · {}/{} · kernel {}", term::brand("Kanguro"), env!("CARGO_PKG_VERSION"), tr!("Your apps, in a pouch."), v["GitCommit"].as_str().unwrap_or(""), v["ApiVersion"].as_str().unwrap_or(""), v["Os"].as_str().unwrap_or(""), v["Arch"].as_str().unwrap_or(""), v["KernelVersion"].as_str().unwrap_or("")),
+                None if !term::json() => println!(
+                    "{} {}\n {} {} · API {} · {}/{} · kernel {}",
+                    term::brand("Kanguro"),
+                    env!("CARGO_PKG_VERSION"),
+                    tr!("Your apps, in a pouch."),
+                    v["GitCommit"].as_str().unwrap_or(""),
+                    v["ApiVersion"].as_str().unwrap_or(""),
+                    v["Os"].as_str().unwrap_or(""),
+                    v["Arch"].as_str().unwrap_or(""),
+                    v["KernelVersion"].as_str().unwrap_or("")
+                ),
                 _ => println!("{}", serde_json::to_string_pretty(&v)?),
             }
             Ok(0)
@@ -254,11 +264,28 @@ pub fn run(c: Cmd) -> Result<i32> {
                 Some(f) if f != "json" => println!("{}", tmpl::render(&f, &v).map_err(Error::Invalid)?),
                 None if !term::json() => {
                     println!("{} {}", term::brand("Kanguro"), env!("CARGO_PKG_VERSION"));
-                    for (t, k) in [("Containers", "Containers"), ("  running", "ContainersRunning"), ("  paused", "ContainersPaused"), ("  stopped", "ContainersStopped"), ("Images", "Images"), ("Storage", "Driver"), ("Data folder", "DockerRootDir"), ("Cgroups", "CgroupVersion"), ("Kernel", "KernelVersion"), ("System", "OperatingSystem"), ("Architecture", "Architecture"), ("CPUs", "NCPU")] {
+                    for (t, k) in [
+                        ("Containers", "Containers"),
+                        ("  running", "ContainersRunning"),
+                        ("  paused", "ContainersPaused"),
+                        ("  stopped", "ContainersStopped"),
+                        ("Images", "Images"),
+                        ("Storage", "Driver"),
+                        ("Data folder", "DockerRootDir"),
+                        ("Cgroups", "CgroupVersion"),
+                        ("Kernel", "KernelVersion"),
+                        ("System", "OperatingSystem"),
+                        ("Architecture", "Architecture"),
+                        ("CPUs", "NCPU"),
+                    ] {
                         println!("{:<14} {}", crate::i18n::t(t), tmpl::show(&v[k]));
                     }
                     println!("{:<14} {}", tr!("Memory"), term::size_bin(v["MemTotal"].as_u64().unwrap_or(0)));
-                    println!("{:<14} {}", tr!("Security"), v["SecurityOptions"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "));
+                    println!(
+                        "{:<14} {}",
+                        tr!("Security"),
+                        v["SecurityOptions"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")
+                    );
                     v["Warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str()).for_each(term::warn);
                 }
                 _ => println!("{}", serde_json::to_string_pretty(&v)?),
@@ -297,7 +324,11 @@ pub fn run(c: Cmd) -> Result<i32> {
             Ok(0)
         }
         Cmd::System { cmd: Sys::Prune { all, volumes, force } } => {
-            let q = if volumes { tr!("Remove stopped containers, unused networks and images, and unused ANONYMOUS VOLUMES?") } else { tr!("Remove stopped containers, unused networks and unused images? Volumes are kept.") };
+            let q = if volumes {
+                tr!("Remove stopped containers, unused networks and images, and unused ANONYMOUS VOLUMES?")
+            } else {
+                tr!("Remove stopped containers, unused networks and unused images? Volumes are kept.")
+            };
             if !force && !term::confirm(&q) {
                 return Ok(1);
             }
@@ -324,13 +355,15 @@ fn network(c: Net) -> Result<i32> {
                 .nets
                 .list()?
                 .into_iter()
-                .filter(|n| f.iter().all(|(k, v)| match k.as_str() {
-                    "name" => n.name.contains(v),
-                    "id" => n.id.starts_with(v),
-                    "driver" => n.driver == *v,
-                    "label" => v.split_once('=').map_or(n.labels.contains_key(v), |(a, b)| n.labels.get(a).is_some_and(|x| x == b)),
-                    _ => true,
-                }))
+                .filter(|n| {
+                    f.iter().all(|(k, v)| match k.as_str() {
+                        "name" => n.name.contains(v),
+                        "id" => n.id.starts_with(v),
+                        "driver" => n.driver == *v,
+                        "label" => v.split_once('=').map_or(n.labels.contains_key(v), |(a, b)| n.labels.get(a).is_some_and(|x| x == b)),
+                        _ => true,
+                    })
+                })
                 .collect();
             if quiet {
                 l.iter().for_each(|n| println!("{}", &n.id[..12]));
@@ -343,7 +376,13 @@ fn network(c: Net) -> Result<i32> {
             if let Some(f) = format {
                 return formatted(&f, l.iter().map(row));
             }
-            term::table(&["NETWORK ID", "NAME", "DRIVER", "SCOPE", "SUBNET"], &l.iter().map(row).map(|r| ["ID", "Name", "Driver", "Scope", "Subnet"].iter().map(|k| r[*k].as_str().unwrap_or("").to_string()).collect()).collect::<Vec<_>>());
+            term::table(
+                &["NETWORK ID", "NAME", "DRIVER", "SCOPE", "SUBNET"],
+                &l.iter()
+                    .map(row)
+                    .map(|r| ["ID", "Name", "Driver", "Scope", "Subnet"].iter().map(|k| r[*k].as_str().unwrap_or("").to_string()).collect())
+                    .collect::<Vec<_>>(),
+            );
             Ok(0)
         }
         Net::Create { driver, subnet, gateway, ip_range, ipv6, internal, attachable, opt, label, name } => {
@@ -357,7 +396,16 @@ fn network(c: Net) -> Result<i32> {
                     ..Default::default()
                 })
                 .collect();
-            let n = e.nets.create(CreateNetwork { name, driver, enable_ipv6: ipv6, internal, attachable, ipam: Ipam { config, ..Default::default() }, options: map(&opt), labels: map(&label) })?;
+            let n = e.nets.create(CreateNetwork {
+                name,
+                driver,
+                enable_ipv6: ipv6,
+                internal,
+                attachable,
+                ipam: Ipam { config, ..Default::default() },
+                options: map(&opt),
+                labels: map(&label),
+            })?;
             events::emit(&e.paths, "network", "create", &n.id, [("name".to_string(), n.name)].into());
             println!("{}", n.id);
             Ok(0)
@@ -370,10 +418,20 @@ fn network(c: Net) -> Result<i32> {
             println!("{n}");
             Ok(())
         }),
-        Net::Inspect { format, networks } => show(networks.iter().map(|n| Ok(e.network_json(&e.nets.get(n)?, true))).collect::<Result<_>>()?, format),
+        Net::Inspect { format, networks } => {
+            show(networks.iter().map(|n| Ok(e.network_json(&e.nets.get(n)?, true))).collect::<Result<_>>()?, format)
+        }
         Net::Connect { alias, ip, ip6, network, container } => {
             let i = EndpointIpam { ipv4_address: ip.unwrap_or_default(), ipv6_address: ip6.unwrap_or_default(), ..Default::default() };
-            e.connect_network(&network, &container, EndpointSettings { aliases: Some(alias).filter(|a| !a.is_empty()), ipam_config: Some(i).filter(|i| *i != EndpointIpam::default()), ..Default::default() })?;
+            e.connect_network(
+                &network,
+                &container,
+                EndpointSettings {
+                    aliases: Some(alias).filter(|a| !a.is_empty()),
+                    ipam_config: Some(i).filter(|i| *i != EndpointIpam::default()),
+                    ..Default::default()
+                },
+            )?;
             Ok(0)
         }
         Net::Disconnect { force, network, container } => match e.disconnect_network(&network, &container) {
@@ -399,13 +457,18 @@ fn volume(c: Vol) -> Result<i32> {
                 .volumes
                 .list()?
                 .into_iter()
-                .filter(|v| f.iter().all(|(k, x)| match k.as_str() {
-                    "name" => v.name.contains(x),
-                    "driver" => v.driver == *x,
-                    "dangling" => e.volume_users(&v.name).is_empty() == (x == "true"),
-                    "label" => v.labels.as_ref().is_some_and(|l| x.split_once('=').map_or(l.contains_key(x), |(a, b)| l.get(a).is_some_and(|y| y == b))),
-                    _ => true,
-                }))
+                .filter(|v| {
+                    f.iter().all(|(k, x)| match k.as_str() {
+                        "name" => v.name.contains(x),
+                        "driver" => v.driver == *x,
+                        "dangling" => e.volume_users(&v.name).is_empty() == (x == "true"),
+                        "label" => v
+                            .labels
+                            .as_ref()
+                            .is_some_and(|l| x.split_once('=').map_or(l.contains_key(x), |(a, b)| l.get(a).is_some_and(|y| y == b))),
+                        _ => true,
+                    })
+                })
                 .collect();
             if quiet {
                 l.iter().for_each(|v| println!("{}", v.name));
@@ -417,7 +480,10 @@ fn volume(c: Vol) -> Result<i32> {
             if let Some(f) = format {
                 return formatted(&f, l.iter().map(|v| json!(v)));
             }
-            term::table(&["DRIVER", "VOLUME NAME", "USED BY"], &l.iter().map(|v| vec![v.driver.clone(), v.name.clone(), e.volume_users(&v.name).join(", ")]).collect::<Vec<_>>());
+            term::table(
+                &["DRIVER", "VOLUME NAME", "USED BY"],
+                &l.iter().map(|v| vec![v.driver.clone(), v.name.clone(), e.volume_users(&v.name).join(", ")]).collect::<Vec<_>>(),
+            );
             Ok(0)
         }
         Vol::Create { driver, opt, label, name } => {
@@ -433,7 +499,11 @@ fn volume(c: Vol) -> Result<i32> {
         }),
         Vol::Inspect { format, volumes } => show(volumes.iter().map(|v| Ok(json!(e.volumes.get(v)?))).collect::<Result<_>>()?, format),
         Vol::Prune { all, force } => {
-            let q = if all { tr!("Delete EVERY volume no container uses, with its data?") } else { tr!("Delete anonymous volumes no container uses, with their data?") };
+            let q = if all {
+                tr!("Delete EVERY volume no container uses, with its data?")
+            } else {
+                tr!("Delete anonymous volumes no container uses, with their data?")
+            };
             if !force && !term::confirm(&q) {
                 return Ok(1);
             }

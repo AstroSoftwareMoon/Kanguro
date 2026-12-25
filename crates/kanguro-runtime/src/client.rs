@@ -37,13 +37,27 @@ pub enum Request {
     Attach(AttachReq),
     AttachFd(Vec<u8>),
     Exec(ExecReq),
-    Resize { h: u16, w: u16 },
-    ExecResize { id: String, h: u16, w: u16 },
-    Stop { signal: Option<String>, timeout: Option<i64> },
-    Kill { signal: String },
+    Resize {
+        h: u16,
+        w: u16,
+    },
+    ExecResize {
+        id: String,
+        h: u16,
+        w: u16,
+    },
+    Stop {
+        signal: Option<String>,
+        timeout: Option<i64>,
+    },
+    Kill {
+        signal: String,
+    },
     Pause(bool),
     /// Answered when the container exits.
-    Wait { removed: bool },
+    Wait {
+        removed: bool,
+    },
     Ping,
 }
 
@@ -70,7 +84,10 @@ pub enum Reply {
     Ok,
     Pid(i32),
     Exit(i32),
-    Err { status: u16, msg: String },
+    Err {
+        status: u16,
+        msg: String,
+    },
     /// The supervisor is shutting down; ask again.
     Retry,
 }

@@ -1,0 +1,35 @@
+# Machine that Kanguro creates on macOS. EXPERIMENTAL.
+minimumLimaVersion: 1.0.0
+images:
+- location: "https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-amd64.img"
+  arch: "x86_64"
+- location: "https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-arm64.img"
+  arch: "aarch64"
+mounts:
+- location: "~"
+  writable: true
+containerd:
+  system: false
+  user: false
+provision:
+- mode: system
+  script: |
+    #!/bin/sh
+    set -eu
+    [ -e /etc/systemd/system/kanguro.service ] && exit 0
+    apt-get update -q
+    apt-get install -y -q --no-install-recommends iptables libseccomp2 ca-certificates
+    cat > /etc/systemd/system/kanguro.service <<EOF
+    [Unit]
+    After=network-online.target
+    Wants=network-online.target
+    [Service]
+    Type=notify
+    ExecStart=/usr/bin/kanguro daemon
+    Restart=always
+    KillMode=process
+    LimitNOFILE=1048576
+    [Install]
+    WantedBy=multi-user.target
+    EOF
+    systemctl daemon-reload

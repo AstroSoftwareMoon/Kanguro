@@ -33,14 +33,20 @@ pub fn apply(spec: &mut Value, names: &[String]) -> Result<()> {
 }
 fn apply_from(spec: &mut Value, names: &[String], all: &[Value]) -> Result<()> {
     for n in names {
-        let (kind, dev) = n.split_once('=').ok_or_else(|| Error::Invalid(format!("invalid CDI device {n:?} (example: nvidia.com/gpu=all)")))?;
+        let (kind, dev) =
+            n.split_once('=').ok_or_else(|| Error::Invalid(format!("invalid CDI device {n:?} (example: nvidia.com/gpu=all)")))?;
         let s = all.iter().find(|s| s["kind"] == kind).ok_or_else(|| {
             Error::NotFound(format!(
                 "CDI device {n} not found: no specification for {kind} in {}. For NVIDIA install nvidia-container-toolkit and run `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`",
                 DIRS.join(" or ")
             ))
         })?;
-        let d = s["devices"].as_array().into_iter().flatten().find(|d| d["name"] == dev || d["name"].as_u64().map(|x| x.to_string()).as_deref() == Some(dev)).ok_or_else(|| Error::NotFound(format!("CDI device {n} does not exist in the {kind} specification")))?;
+        let d = s["devices"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|d| d["name"] == dev || d["name"].as_u64().map(|x| x.to_string()).as_deref() == Some(dev))
+            .ok_or_else(|| Error::NotFound(format!("CDI device {n} does not exist in the {kind} specification")))?;
         edit(spec, &s["containerEdits"])?;
         edit(spec, &d["containerEdits"])?;
     }
@@ -81,7 +87,11 @@ fn edit(spec: &mut Value, e: &Value) -> Result<()> {
             return Err(Error::NotFound(format!("CDI mount source {host} does not exist; regenerate the CDI specification")));
         }
         let opts = m["options"].clone();
-        push(spec, &["mounts"], json!({"destination": m["containerPath"], "source": host, "type": "bind", "options": if opts.is_array() { opts } else { json!(["rbind", "ro", "nosuid", "nodev"]) }}));
+        push(
+            spec,
+            &["mounts"],
+            json!({"destination": m["containerPath"], "source": host, "type": "bind", "options": if opts.is_array() { opts } else { json!(["rbind", "ro", "nosuid", "nodev"]) }}),
+        );
     }
     for h in e["hooks"].as_array().into_iter().flatten() {
         let name = h["hookName"].as_str().unwrap_or("createContainer").to_string();

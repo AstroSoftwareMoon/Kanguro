@@ -211,7 +211,10 @@ impl Store {
         }
         let meta = self.layer_meta(&l.diff_id)?;
         if !meta.regenerable {
-            return Err(Error::NotFound(format!("the original archive of layer {} is not available; pull the image again", l.diff_id.short())));
+            return Err(Error::NotFound(format!(
+                "the original archive of layer {} is not available; pull the image again",
+                l.diff_id.short()
+            )));
         }
         let w = layer::write_tree(
             &self.layer_diff(&l.diff_id),
@@ -366,7 +369,10 @@ impl Store {
                 )));
             }
             if by_name.is_none() {
-                return Err(Error::Conflict(format!("conflict: unable to delete {} (cannot be forced) - image is being used by container {c}", img.id.short())));
+                return Err(Error::Conflict(format!(
+                    "conflict: unable to delete {} (cannot be forced) - image is being used by container {c}",
+                    img.id.short()
+                )));
             }
         }
         for v in &victims {

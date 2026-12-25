@@ -94,7 +94,9 @@ pub fn bind_mapping(m: &PortMapping, binder: &Binder) -> Result<(PortMapping, Ve
                             "Bind for {at} failed: port is already allocated. Find who uses it with `ss -lpn 'sport = :{}'`",
                             m.host_port
                         )),
-                        Some(libc::EADDRNOTAVAIL) => Error::Other(format!("Bind for {at} failed: this machine does not have the address {ip}")),
+                        Some(libc::EADDRNOTAVAIL) => {
+                            Error::Other(format!("Bind for {at} failed: this machine does not have the address {ip}"))
+                        }
                         Some(libc::EACCES) => Error::Other(format!(
                             "Bind for {at} failed: ports below {} need root. Use a higher port or lower net.ipv4.ip_unprivileged_port_start",
                             std::fs::read_to_string("/proc/sys/net/ipv4/ip_unprivileged_port_start").unwrap_or("1024".into()).trim()
@@ -171,7 +173,11 @@ async fn udp(s: std::net::UdpSocket, target: SocketAddr) -> std::io::Result<()> 
                         continue;
                     }
                 }
-                let any: SocketAddr = if target.is_ipv4() { (Ipv4Addr::UNSPECIFIED, 0).into() } else { SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0).into() };
+                let any: SocketAddr = if target.is_ipv4() {
+                    (Ipv4Addr::UNSPECIFIED, 0).into()
+                } else {
+                    SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0).into()
+                };
                 let u = Arc::new(UdpSocket::bind(any).await?);
                 u.connect(target).await?;
                 map.insert(from, (u.clone(), Instant::now()));

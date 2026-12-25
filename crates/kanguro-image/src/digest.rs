@@ -13,9 +13,7 @@ pub struct Digest(String);
 impl Digest {
     pub fn parse(s: &str) -> Result<Self> {
         match s.strip_prefix("sha256:") {
-            Some(h) if h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => {
-                Ok(Self(s.to_string()))
-            }
+            Some(h) if h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => Ok(Self(s.to_string())),
             _ => Err(Error::Invalid(format!("invalid digest {s:?} (expected sha256:<64 hex characters>)"))),
         }
     }

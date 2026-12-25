@@ -61,11 +61,32 @@ pub fn detect(dir: &Path) -> Option<Guess> {
         if deps.is_some_and(|d| d.keys().any(|k| k.contains("ffmpeg") || k == "@discordjs/voice")) {
             apt.push("ffmpeg");
         }
-        let apt = if apt.is_empty() { String::new() } else { format!("RUN apt-get update && apt-get install -y --no-install-recommends {} && rm -rf /var/lib/apt/lists/*\n", apt.join(" ")) };
-        return g("Node.js", 3000, format!("FROM node:22-slim\nWORKDIR /app\nENV NODE_ENV=production PORT=3000\n{apt}COPY package*.json {}./\nRUN --mount=type=cache,target=/root/.npm {install}\nCOPY . .\n{build}USER node\nEXPOSE 3000\n{start}\n", if has("pnpm-lock.yaml") { "pnpm-lock.yaml " } else if has("yarn.lock") { "yarn.lock " } else { "" }));
+        let apt = if apt.is_empty() {
+            String::new()
+        } else {
+            format!("RUN apt-get update && apt-get install -y --no-install-recommends {} && rm -rf /var/lib/apt/lists/*\n", apt.join(" "))
+        };
+        return g(
+            "Node.js",
+            3000,
+            format!(
+                "FROM node:22-slim\nWORKDIR /app\nENV NODE_ENV=production PORT=3000\n{apt}COPY package*.json {}./\nRUN --mount=type=cache,target=/root/.npm {install}\nCOPY . .\n{build}USER node\nEXPOSE 3000\n{start}\n",
+                if has("pnpm-lock.yaml") {
+                    "pnpm-lock.yaml "
+                } else if has("yarn.lock") {
+                    "yarn.lock "
+                } else {
+                    ""
+                }
+            ),
+        );
     }
     if has("requirements.txt") || has("pyproject.toml") {
-        let install = if has("requirements.txt") { "COPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY . .\n" } else { "COPY . .\nRUN pip install --no-cache-dir .\n" };
+        let install = if has("requirements.txt") {
+            "COPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY . .\n"
+        } else {
+            "COPY . .\nRUN pip install --no-cache-dir .\n"
+        };
         let deps = (text("requirements.txt") + &text("pyproject.toml")).to_lowercase();
         let main = ["main.py", "app.py", "bot.py", "server.py", "run.py"].iter().find(|f| has(f)).unwrap_or(&"main.py");
         let module = main.trim_end_matches(".py");
@@ -78,22 +99,56 @@ pub fn detect(dir: &Path) -> Option<Guess> {
         } else {
             format!("CMD [\"python\", \"{main}\"]")
         };
-        return g("Python", 8000, format!("FROM python:3.13-slim\nWORKDIR /app\nENV PYTHONUNBUFFERED=1\n{install}RUN useradd -m app\nUSER app\nEXPOSE 8000\n{cmd}\n"));
+        return g(
+            "Python",
+            8000,
+            format!(
+                "FROM python:3.13-slim\nWORKDIR /app\nENV PYTHONUNBUFFERED=1\n{install}RUN useradd -m app\nUSER app\nEXPOSE 8000\n{cmd}\n"
+            ),
+        );
     }
     if has("go.mod") {
         return g("Go", 8080, "FROM golang:1.24-alpine AS build\nWORKDIR /src\nCOPY go.* ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /app .\n\nFROM alpine\nRUN adduser -D app\nUSER app\nCOPY --from=build /app /app\nEXPOSE 8080\nCMD [\"/app\"]\n".into());
     }
     if has("Cargo.toml") {
-        let name = text("Cargo.toml").lines().skip_while(|l| l.trim() != "[package]").find_map(|l| l.trim().strip_prefix("name")?.trim().strip_prefix('=').map(|v| v.trim().trim_matches('"').to_string())).unwrap_or_else(|| "app".into());
-        return g("Rust", 8080, format!("FROM rust:1-slim AS build\nWORKDIR /src\nCOPY . .\nRUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target cargo build --release && cp target/release/{name} /app\n\nFROM debian:stable-slim\nRUN useradd -m app\nUSER app\nCOPY --from=build /app /app\nEXPOSE 8080\nCMD [\"/app\"]\n"));
+        let name = text("Cargo.toml")
+            .lines()
+            .skip_while(|l| l.trim() != "[package]")
+            .find_map(|l| l.trim().strip_prefix("name")?.trim().strip_prefix('=').map(|v| v.trim().trim_matches('"').to_string()))
+            .unwrap_or_else(|| "app".into());
+        return g(
+            "Rust",
+            8080,
+            format!(
+                "FROM rust:1-slim AS build\nWORKDIR /src\nCOPY . .\nRUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target cargo build --release && cp target/release/{name} /app\n\nFROM debian:stable-slim\nRUN useradd -m app\nUSER app\nCOPY --from=build /app /app\nEXPOSE 8080\nCMD [\"/app\"]\n"
+            ),
+        );
     }
     if has("pom.xml") || has("build.gradle") || has("build.gradle.kts") {
-        let (img, cmd, jar) = if has("pom.xml") { ("maven:3-eclipse-temurin-21", "mvn -q package -DskipTests", "target") } else { ("gradle:8-jdk21", "gradle -q build -x test", "build/libs") };
-        return g("Java", 8080, format!("FROM {img} AS build\nWORKDIR /src\nCOPY . .\nRUN {cmd} && cp $(ls {jar}/*.jar | grep -v plain | head -1) /app.jar\n\nFROM eclipse-temurin:21-jre\nRUN useradd -m app\nUSER app\nCOPY --from=build /app.jar /app.jar\nEXPOSE 8080\nCMD [\"java\", \"-jar\", \"/app.jar\"]\n"));
+        let (img, cmd, jar) = if has("pom.xml") {
+            ("maven:3-eclipse-temurin-21", "mvn -q package -DskipTests", "target")
+        } else {
+            ("gradle:8-jdk21", "gradle -q build -x test", "build/libs")
+        };
+        return g(
+            "Java",
+            8080,
+            format!(
+                "FROM {img} AS build\nWORKDIR /src\nCOPY . .\nRUN {cmd} && cp $(ls {jar}/*.jar | grep -v plain | head -1) /app.jar\n\nFROM eclipse-temurin:21-jre\nRUN useradd -m app\nUSER app\nCOPY --from=build /app.jar /app.jar\nEXPOSE 8080\nCMD [\"java\", \"-jar\", \"/app.jar\"]\n"
+            ),
+        );
     }
     if has("composer.json") || has("index.php") {
-        let root = if has("public/index.php") { "RUN sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/*.conf && a2enmod rewrite\n" } else { "" };
-        let comp = if has("composer.json") { "COPY --from=composer:2 /usr/bin/composer /usr/bin/composer\nRUN composer install --no-dev --no-interaction --optimize-autoloader\n" } else { "" };
+        let root = if has("public/index.php") {
+            "RUN sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/*.conf && a2enmod rewrite\n"
+        } else {
+            ""
+        };
+        let comp = if has("composer.json") {
+            "COPY --from=composer:2 /usr/bin/composer /usr/bin/composer\nRUN composer install --no-dev --no-interaction --optimize-autoloader\n"
+        } else {
+            ""
+        };
         return g("PHP", 80, format!("FROM php:8.4-apache\nWORKDIR /var/www/html\nCOPY . .\n{comp}{root}EXPOSE 80\n"));
     }
     if has("Gemfile") {
@@ -103,6 +158,12 @@ pub fn detect(dir: &Path) -> Option<Guess> {
         return g("static website", 80, "FROM nginx:alpine\nCOPY . /usr/share/nginx/html\nEXPOSE 80\n".into());
     }
     None
+}
+
+fn exposed(e: &kanguro_runtime::Engine, tag: &Reference) -> Option<u16> {
+    let im = e.store.resolve(&tag.familiar()).ok()?;
+    let c = e.store.config(&im.id).ok()?;
+    c.config.exposed_ports.keys().find_map(|p| p.split('/').next()?.parse().ok())
 }
 
 pub fn run(a: HopArgs) -> Result<i32> {
@@ -117,7 +178,12 @@ pub fn run(a: HopArgs) -> Result<i32> {
     let g = match detect(&dir) {
         Some(g) => g,
         None if own => Guess { kind: "Dockerfile", dockerfile: String::new(), port: 8080 },
-        None => return Err(Error::NotFound(format!("could not tell what kind of project {} is. Supported: Node.js, Python, Go, Rust, Java, PHP, Ruby and static websites. Write a Dockerfile and use `kanguro build`", dir.display()))),
+        None => {
+            return Err(Error::NotFound(format!(
+                "could not tell what kind of project {} is. Supported: Node.js, Python, Go, Rust, Java, PHP, Ruby and static websites. Write a Dockerfile and use `kanguro build`",
+                dir.display()
+            )));
+        }
     };
     let port = a.port.unwrap_or(g.port);
     println!("{} {}", term::brand("🦘"), tr!("Looks like a {} project", g.kind));
@@ -142,8 +208,16 @@ pub fn run(a: HopArgs) -> Result<i32> {
     let e = open()?;
     let tag = Reference::parse(&format!("{name}:hop"))?;
     // Secrets and build output stay out of the image even without a .dockerignore.
-    let o = kanguro_build::Options { context: dir, inline: (!own).then(|| g.dockerfile.clone()), tags: vec![tag.clone()], cancel: crate::build::cancel_on_signal(), ..Default::default() };
+    let o = kanguro_build::Options {
+        context: dir,
+        inline: (!own).then(|| g.dockerfile.clone()),
+        tags: vec![tag.clone()],
+        cancel: crate::build::cancel_on_signal(),
+        ..Default::default()
+    };
     kanguro_build::build(&e, o, Arc::new(crate::build::TermLog::new()))?;
+    // With a Dockerfile of the project, the port is the one it declares.
+    let inner = if own { exposed(&e, &tag).unwrap_or(port) } else { g.port };
     if let Ok(old) = e.find(&name) {
         if old.config.labels.contains_key("dev.kanguro.hop") {
             e.remove(&old.id, true, false)?;
@@ -151,10 +225,18 @@ pub fn run(a: HopArgs) -> Result<i32> {
             return Err(Error::Conflict(format!("there is already a container named {name} that was not created by hop")));
         }
     }
-    let (port_bindings, _) = runargs::port_map(&[format!("{port}:{port}")], runargs::default_ip())?;
-    let mut body = CreateBody { host_config: HostConfig { port_bindings, restart_policy: kanguro_runtime::RestartPolicy::parse("unless-stopped")?, init: Some(true), ..Default::default() }, ..Default::default() };
+    let (port_bindings, _) = runargs::port_map(&[format!("{port}:{inner}")], runargs::default_ip())?;
+    let mut body = CreateBody {
+        host_config: HostConfig {
+            port_bindings,
+            restart_policy: kanguro_runtime::RestartPolicy::parse("unless-stopped")?,
+            init: Some(true),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
     body.config.image = tag.familiar();
-    body.config.env = vec![format!("PORT={port}")];
+    body.config.env = vec![format!("PORT={inner}")];
     body.config.labels.insert("dev.kanguro.hop".into(), "1".into());
     let id = e.create(Some(&name), body)?.id;
     e.start(&id)?;
@@ -165,12 +247,12 @@ pub fn run(a: HopArgs) -> Result<i32> {
             term::warn(tr!("It started and stopped again. This is what `kanguro why {}` says:", name));
             return crate::why::run(&name).map(|_| 1);
         }
-        if kanguro_migrate::switch::listening(s.pid).iter().any(|p| p.1 == port) {
+        if kanguro_migrate::switch::listening(s.pid).iter().any(|p| p.1 == inner) {
             term::ok(tr!("{} is running on {}", name, term::bold(&format!("http://127.0.0.1:{port}"))));
             return Ok(0);
         }
     }
-    term::ok(tr!("{} is running, but nothing listens on port {} yet. See `kanguro logs {}`", name, port, name));
+    term::ok(tr!("{} is running, but nothing listens on port {} yet. See `kanguro logs {}`", name, inner, name));
     Ok(0)
 }
 

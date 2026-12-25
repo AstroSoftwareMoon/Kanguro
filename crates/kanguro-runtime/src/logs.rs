@@ -53,7 +53,15 @@ impl Writer {
         };
         let max_file = get("max-file").and_then(|n| n.parse().ok()).unwrap_or(if local { 5 } else { 3 });
         let file = OpenOptions::new().create(true).append(true).open(path).ctx(path.display())?;
-        Ok(Self { path: path.into(), file, max_size, max_file, compress: get("compress").map_or(local, |v| v == "true"), part: Default::default(), buf: Vec::with_capacity(4096) })
+        Ok(Self {
+            path: path.into(),
+            file,
+            max_size,
+            max_file,
+            compress: get("compress").map_or(local, |v| v == "true"),
+            part: Default::default(),
+            buf: Vec::with_capacity(4096),
+        })
     }
 
     /// Add raw output. Complete lines are written, the rest waits.
@@ -349,10 +357,15 @@ mod tests {
     }
     fn all(p: &Path, o: ReadOpts) -> String {
         let mut s = String::new();
-        read(p, &o, || false, |_, b| {
-            s.push_str(&String::from_utf8_lossy(b));
-            Ok(())
-        })
+        read(
+            p,
+            &o,
+            || false,
+            |_, b| {
+                s.push_str(&String::from_utf8_lossy(b));
+                Ok(())
+            },
+        )
         .unwrap();
         s
     }

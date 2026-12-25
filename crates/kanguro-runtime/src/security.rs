@@ -10,21 +10,77 @@ use std::collections::BTreeSet;
 use std::process::Command;
 
 const DEFAULT_CAPS: &[&str] = &[
-    "CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_FSETID", "CAP_FOWNER", "CAP_MKNOD", "CAP_NET_RAW", "CAP_SETGID",
-    "CAP_SETUID", "CAP_SETFCAP", "CAP_SETPCAP", "CAP_NET_BIND_SERVICE", "CAP_SYS_CHROOT", "CAP_KILL", "CAP_AUDIT_WRITE",
+    "CAP_CHOWN",
+    "CAP_DAC_OVERRIDE",
+    "CAP_FSETID",
+    "CAP_FOWNER",
+    "CAP_MKNOD",
+    "CAP_NET_RAW",
+    "CAP_SETGID",
+    "CAP_SETUID",
+    "CAP_SETFCAP",
+    "CAP_SETPCAP",
+    "CAP_NET_BIND_SERVICE",
+    "CAP_SYS_CHROOT",
+    "CAP_KILL",
+    "CAP_AUDIT_WRITE",
 ];
 const ALL_CAPS: &[&str] = &[
-    "CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_DAC_READ_SEARCH", "CAP_FOWNER", "CAP_FSETID", "CAP_KILL", "CAP_SETGID",
-    "CAP_SETUID", "CAP_SETPCAP", "CAP_LINUX_IMMUTABLE", "CAP_NET_BIND_SERVICE", "CAP_NET_BROADCAST", "CAP_NET_ADMIN",
-    "CAP_NET_RAW", "CAP_IPC_LOCK", "CAP_IPC_OWNER", "CAP_SYS_MODULE", "CAP_SYS_RAWIO", "CAP_SYS_CHROOT", "CAP_SYS_PTRACE",
-    "CAP_SYS_PACCT", "CAP_SYS_ADMIN", "CAP_SYS_BOOT", "CAP_SYS_NICE", "CAP_SYS_RESOURCE", "CAP_SYS_TIME",
-    "CAP_SYS_TTY_CONFIG", "CAP_MKNOD", "CAP_LEASE", "CAP_AUDIT_WRITE", "CAP_AUDIT_CONTROL", "CAP_SETFCAP",
-    "CAP_MAC_OVERRIDE", "CAP_MAC_ADMIN", "CAP_SYSLOG", "CAP_WAKE_ALARM", "CAP_BLOCK_SUSPEND", "CAP_AUDIT_READ",
-    "CAP_PERFMON", "CAP_BPF", "CAP_CHECKPOINT_RESTORE",
+    "CAP_CHOWN",
+    "CAP_DAC_OVERRIDE",
+    "CAP_DAC_READ_SEARCH",
+    "CAP_FOWNER",
+    "CAP_FSETID",
+    "CAP_KILL",
+    "CAP_SETGID",
+    "CAP_SETUID",
+    "CAP_SETPCAP",
+    "CAP_LINUX_IMMUTABLE",
+    "CAP_NET_BIND_SERVICE",
+    "CAP_NET_BROADCAST",
+    "CAP_NET_ADMIN",
+    "CAP_NET_RAW",
+    "CAP_IPC_LOCK",
+    "CAP_IPC_OWNER",
+    "CAP_SYS_MODULE",
+    "CAP_SYS_RAWIO",
+    "CAP_SYS_CHROOT",
+    "CAP_SYS_PTRACE",
+    "CAP_SYS_PACCT",
+    "CAP_SYS_ADMIN",
+    "CAP_SYS_BOOT",
+    "CAP_SYS_NICE",
+    "CAP_SYS_RESOURCE",
+    "CAP_SYS_TIME",
+    "CAP_SYS_TTY_CONFIG",
+    "CAP_MKNOD",
+    "CAP_LEASE",
+    "CAP_AUDIT_WRITE",
+    "CAP_AUDIT_CONTROL",
+    "CAP_SETFCAP",
+    "CAP_MAC_OVERRIDE",
+    "CAP_MAC_ADMIN",
+    "CAP_SYSLOG",
+    "CAP_WAKE_ALARM",
+    "CAP_BLOCK_SUSPEND",
+    "CAP_AUDIT_READ",
+    "CAP_PERFMON",
+    "CAP_BPF",
+    "CAP_CHECKPOINT_RESTORE",
 ];
 pub const MASKED: &[&str] = &[
-    "/proc/acpi", "/proc/asound", "/proc/interrupts", "/proc/kcore", "/proc/keys", "/proc/latency_stats", "/proc/sched_debug",
-    "/proc/scsi", "/proc/timer_list", "/proc/timer_stats", "/sys/devices/virtual/powercap", "/sys/firmware",
+    "/proc/acpi",
+    "/proc/asound",
+    "/proc/interrupts",
+    "/proc/kcore",
+    "/proc/keys",
+    "/proc/latency_stats",
+    "/proc/sched_debug",
+    "/proc/scsi",
+    "/proc/timer_list",
+    "/proc/timer_stats",
+    "/sys/devices/virtual/powercap",
+    "/sys/firmware",
 ];
 pub const READONLY: &[&str] = &["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger"];
 
@@ -45,7 +101,12 @@ fn available() -> BTreeSet<String> {
 
 pub fn capabilities(add: &[String], drop: &[String], privileged: bool) -> Result<Vec<String>> {
     let is_all = |l: &[String]| l.iter().any(|c| c.eq_ignore_ascii_case("all") || c.eq_ignore_ascii_case("cap_all"));
-    let named = |l: &[String]| l.iter().filter(|c| !c.eq_ignore_ascii_case("all") && !c.eq_ignore_ascii_case("cap_all")).map(|c| norm_cap(c)).collect::<Result<BTreeSet<_>>>();
+    let named = |l: &[String]| {
+        l.iter()
+            .filter(|c| !c.eq_ignore_ascii_case("all") && !c.eq_ignore_ascii_case("cap_all"))
+            .map(|c| norm_cap(c))
+            .collect::<Result<BTreeSet<_>>>()
+    };
     let (add_n, drop_n) = (named(add)?, named(drop)?);
     let avail = available();
     let mut set: BTreeSet<String> = if privileged || is_all(add) {
@@ -81,7 +142,11 @@ pub fn parse_opts(opts: &[String]) -> Result<SecurityOpts> {
             ("seccomp", "unconfined") => o.seccomp = Some(None),
             ("seccomp", "builtin" | "") => {}
             // The API carries the profile inline; the CLI reads the file.
-            ("seccomp", v) => o.seccomp = Some(Some(serde_json::from_str(v).map_err(|e| Error::Invalid(format!("opening seccomp profile failed: not valid JSON: {e}")))?)),
+            ("seccomp", v) => {
+                o.seccomp = Some(Some(
+                    serde_json::from_str(v).map_err(|e| Error::Invalid(format!("opening seccomp profile failed: not valid JSON: {e}")))?,
+                ))
+            }
             ("apparmor", v) => o.apparmor = Some(v.to_string()),
             ("systempaths", "unconfined") => o.systempaths_unconfined = true,
             ("label", _) => {} // SELinux labels: see docs/COMPATIBILITY.md
@@ -181,7 +246,8 @@ pub const APPARMOR_PROFILE: &str = "kanguro-default";
 const APPARMOR_TEXT: &str = include_str!("../assets/apparmor-default");
 
 pub fn apparmor_enabled() -> bool {
-    std::fs::read_to_string("/sys/module/apparmor/parameters/enabled").is_ok_and(|s| s.trim() == "Y") && std::path::Path::new("/sys/kernel/security/apparmor").exists()
+    std::fs::read_to_string("/sys/module/apparmor/parameters/enabled").is_ok_and(|s| s.trim() == "Y")
+        && std::path::Path::new("/sys/kernel/security/apparmor").exists()
 }
 /// Load our profile once per boot. Returns the name to use, or None when
 /// AppArmor cannot be used here.
@@ -189,7 +255,10 @@ pub fn ensure_apparmor(run: &std::path::Path) -> Option<String> {
     if !apparmor_enabled() {
         return None;
     }
-    let loaded = || std::fs::read_to_string("/sys/kernel/security/apparmor/profiles").is_ok_and(|p| p.lines().any(|l| l.starts_with("kanguro-default ")));
+    let loaded = || {
+        std::fs::read_to_string("/sys/kernel/security/apparmor/profiles")
+            .is_ok_and(|p| p.lines().any(|l| l.starts_with("kanguro-default ")))
+    };
     let f = run.join("apparmor-default");
     if !loaded() || std::fs::read_to_string(&f).map_or(true, |t| t != APPARMOR_TEXT) {
         std::fs::write(&f, APPARMOR_TEXT).ok()?;
@@ -213,7 +282,23 @@ mod tests {
         let d = capabilities(&[], &[], false).unwrap();
         assert!(d.contains(&"CAP_CHOWN".into()) && !d.contains(&"CAP_SYS_ADMIN".into()));
         // Wings drops these in lower case and without prefix.
-        let w = capabilities(&[], &s(&["setpcap", "mknod", "audit_write", "net_raw", "dac_override", "fowner", "fsetid", "net_bind_service", "sys_chroot", "setfcap"]), false).unwrap();
+        let w = capabilities(
+            &[],
+            &s(&[
+                "setpcap",
+                "mknod",
+                "audit_write",
+                "net_raw",
+                "dac_override",
+                "fowner",
+                "fsetid",
+                "net_bind_service",
+                "sys_chroot",
+                "setfcap",
+            ]),
+            false,
+        )
+        .unwrap();
         assert_eq!(w, s(&["CAP_CHOWN", "CAP_KILL", "CAP_SETGID", "CAP_SETUID"]));
         assert_eq!(capabilities(&s(&["NET_ADMIN"]), &s(&["ALL"]), false).unwrap(), s(&["CAP_NET_ADMIN"]));
         assert!(capabilities(&s(&["ALL"]), &s(&["CHOWN"]), false).unwrap().iter().all(|c| c != "CAP_CHOWN"));
@@ -221,7 +306,16 @@ mod tests {
     }
     #[test]
     fn default_seccomp_blocks_by_capability() {
-        let names = |v: &Value| v["syscalls"].as_array().unwrap().iter().filter(|r| r["action"] == "SCMP_ACT_ALLOW" && r.get("args").is_none()).flat_map(|r| r["names"].as_array().unwrap().clone()).map(|n| n.as_str().unwrap().to_string()).collect::<BTreeSet<_>>();
+        let names = |v: &Value| {
+            v["syscalls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r["action"] == "SCMP_ACT_ALLOW" && r.get("args").is_none())
+                .flat_map(|r| r["names"].as_array().unwrap().clone())
+                .map(|n| n.as_str().unwrap().to_string())
+                .collect::<BTreeSet<_>>()
+        };
         let base = names(&seccomp(None, &capabilities(&[], &[], false).unwrap()).unwrap());
         assert!(base.contains("read") && !base.contains("mount") && !base.contains("kexec_load"));
         assert!(names(&seccomp(None, &s(&["CAP_SYS_ADMIN"])).unwrap()).contains("mount"));

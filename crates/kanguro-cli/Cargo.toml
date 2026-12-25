@@ -12,6 +12,9 @@ name = "kanguro"
 path = "src/main.rs"
 
 [dependencies]
+kanguro-platform.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 kanguro-image.workspace = true
 kanguro-net.workspace = true
 kanguro-runtime.workspace = true
@@ -22,7 +25,6 @@ kanguro-daemon.workspace = true
 kanguro-migrate.workspace = true
 kanguro-tui.workspace = true
 tar.workspace = true
-kanguro-platform.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 clap.workspace = true

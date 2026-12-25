@@ -83,25 +83,38 @@ fn pick(e: &Engine, names: &[String]) -> Result<Vec<Container>> {
 fn dump_command(image: &str) -> Option<(&'static str, &'static str)> {
     let n = image.to_lowercase();
     if n.contains("mariadb") || n.contains("mysql") {
-        Some(("sql", "D=$(command -v mariadb-dump || command -v mysqldump); P=\"${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}\"; MYSQL_PWD=\"$P\" exec $D -uroot --all-databases --single-transaction --quick --routines --events"))
+        Some((
+            "sql",
+            "D=$(command -v mariadb-dump || command -v mysqldump); P=\"${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}\"; MYSQL_PWD=\"$P\" exec $D -uroot --all-databases --single-transaction --quick --routines --events",
+        ))
     } else if n.contains("postgres") || n.contains("timescale") {
         Some(("sql", "exec pg_dumpall -U \"${POSTGRES_USER:-postgres}\""))
     } else if n.contains("mongo") {
-        Some(("archive", "exec mongodump --archive --quiet ${MONGO_INITDB_ROOT_USERNAME:+-u \"$MONGO_INITDB_ROOT_USERNAME\" -p \"$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin}"))
+        Some((
+            "archive",
+            "exec mongodump --archive --quiet ${MONGO_INITDB_ROOT_USERNAME:+-u \"$MONGO_INITDB_ROOT_USERNAME\" -p \"$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin}",
+        ))
     } else {
         None
     }
 }
 
 fn dump(e: &Engine, c: &Container, script: &str, to: &Path) -> Result<()> {
-    let x = e.exec_create(&c.id, ExecReq { argv: vec!["sh".into(), "-c".into(), script.into()], stdout: true, stderr: true, ..Default::default() })?;
+    let x = e.exec_create(
+        &c.id,
+        ExecReq { argv: vec!["sh".into(), "-c".into(), script.into()], stdout: true, stderr: true, ..Default::default() },
+    )?;
     let (mine, theirs) = std::os::unix::net::UnixStream::pair()?;
     e.exec_start(&x, Some(theirs.into()), |_| {})?;
     let mut err = Vec::new();
     crate::attach::demux(&mut &mine, &mut BufWriter::new(File::create(to)?), &mut err)?;
     match e.exec_wait(&x)? {
         0 => Ok(()),
-        n => Err(Error::Other(format!("the dump of {} failed (code {n}): {}", c.name, String::from_utf8_lossy(&err).lines().last().unwrap_or("")))),
+        n => Err(Error::Other(format!(
+            "the dump of {} failed (code {n}): {}",
+            c.name,
+            String::from_utf8_lossy(&err).lines().last().unwrap_or("")
+        ))),
     }
 }
 
@@ -121,7 +134,16 @@ fn save(names: &[String], output: Option<PathBuf>, no_images: bool) -> Result<i3
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o700))?;
     let r = (|| -> Result<Manifest> {
-        let mut m = Manifest { version: 1, created: kanguro_image::fsutil::now(), name: name.clone(), containers: vec![], networks: vec![], volumes: BTreeMap::new(), files: BTreeMap::new(), host_folders: vec![] };
+        let mut m = Manifest {
+            version: 1,
+            created: kanguro_image::fsutil::now(),
+            name: name.clone(),
+            containers: vec![],
+            networks: vec![],
+            volumes: BTreeMap::new(),
+            files: BTreeMap::new(),
+            host_folders: vec![],
+        };
         let running: Vec<bool> = list.iter().map(|c| e.state(&c.id).status.is_up()).collect();
         // Logical dumps while the databases still run.
         for (c, up) in list.iter().zip(&running) {
@@ -177,9 +199,22 @@ fn save(names: &[String], output: Option<PathBuf>, no_images: bool) -> Result<i3
             m.networks.push(e.nets.get(&n)?);
         }
         if !no_images {
-            let imgs: BTreeSet<String> = list.iter().map(|c| if e.store.resolve(&c.config.image).is_ok() { c.config.image.clone() } else { c.image_id.as_ref().map(|i| i.to_string()).unwrap_or_default() }).collect();
+            let imgs: BTreeSet<String> = list
+                .iter()
+                .map(|c| {
+                    if e.store.resolve(&c.config.image).is_ok() {
+                        c.config.image.clone()
+                    } else {
+                        c.image_id.as_ref().map(|i| i.to_string()).unwrap_or_default()
+                    }
+                })
+                .collect();
             term::note(tr!("Saving {} images", imgs.len()));
-            kanguro_image::archive::save(&e.store, &imgs.into_iter().collect::<Vec<_>>(), BufWriter::new(File::create(work.join("images.tar"))?))?;
+            kanguro_image::archive::save(
+                &e.store,
+                &imgs.into_iter().collect::<Vec<_>>(),
+                BufWriter::new(File::create(work.join("images.tar"))?),
+            )?;
             m.files.insert("images.tar".into(), String::new());
         }
         m.host_folders.sort();
@@ -216,7 +251,9 @@ fn save(names: &[String], output: Option<PathBuf>, no_images: bool) -> Result<i3
 fn pack(src: &Path, dst: &Path) -> Result<()> {
     // Level 3 zstd through the image crate's writer keeps xattrs and links.
     let f = BufWriter::new(File::create(dst)?);
-    kanguro_image::archive::compress(f, |w| write_tree(src, Path::new(""), &TarOpts { overlay: false, mtime: None, one_fs: false }, w).map(|_| ()))
+    kanguro_image::archive::compress(f, |w| {
+        write_tree(src, Path::new(""), &TarOpts { overlay: false, mtime: None, one_fs: false }, w).map(|_| ())
+    })
 }
 
 /// Unpack to a temporary folder, verifying every hash.
@@ -265,10 +302,14 @@ fn restore(file: &Path, force: bool, no_start: bool) -> Result<i32> {
         let m = open_pouch(file, &work)?;
         // Look for conflicts before changing anything.
         let names: Vec<String> = m.containers.iter().map(|c| c.record.name.clone()).collect();
-        let mut clash: Vec<String> = names.iter().filter(|n| e.find(n).is_ok_and(|c| c.name == **n)).map(|n| format!("container {n}")).collect();
+        let mut clash: Vec<String> =
+            names.iter().filter(|n| e.find(n).is_ok_and(|c| c.name == **n)).map(|n| format!("container {n}")).collect();
         clash.extend(m.volumes.keys().filter(|v| e.volumes.get(v).is_ok()).map(|v| format!("volume {v}")));
         if !clash.is_empty() && !force {
-            return Err(Error::Conflict(format!("already here: {}. Use --force to replace them (their current data is lost)", clash.join(", "))));
+            return Err(Error::Conflict(format!(
+                "already here: {}. Use --force to replace them (their current data is lost)",
+                clash.join(", ")
+            )));
         }
         for f in &m.host_folders {
             if !Path::new(f).exists() {
@@ -288,11 +329,24 @@ fn restore(file: &Path, force: bool, no_start: bool) -> Result<i32> {
                 e.remove_volume(v, true)?;
             }
             e.volumes.create(v, "", opts.clone(), labels.clone())?;
-            extract(File::open(work.join(format!("volume-{v}.tar.zst")))?, &e.volumes.data(v), &ExtractOpts { whiteouts: Whiteouts::Keep, chown: true, allow_devices: false, owner: None })?;
+            extract(
+                File::open(work.join(format!("volume-{v}.tar.zst")))?,
+                &e.volumes.data(v),
+                &ExtractOpts { whiteouts: Whiteouts::Keep, chown: true, allow_devices: false, owner: None },
+            )?;
         }
         for n in &m.networks {
             if e.nets.get(&n.name).is_err() {
-                let mk = |ipam| CreateNetwork { name: n.name.clone(), driver: n.driver.clone(), enable_ipv6: n.enable_ipv6, internal: n.internal, attachable: n.attachable, ipam, options: n.options.clone(), labels: n.labels.clone() };
+                let mk = |ipam| CreateNetwork {
+                    name: n.name.clone(),
+                    driver: n.driver.clone(),
+                    enable_ipv6: n.enable_ipv6,
+                    internal: n.internal,
+                    attachable: n.attachable,
+                    ipam,
+                    options: n.options.clone(),
+                    labels: n.labels.clone(),
+                };
                 if e.nets.create(mk(n.ipam.clone())).is_err() {
                     // The address range may be taken here: any other will do.
                     e.nets.create(mk(Default::default()))?;
@@ -313,7 +367,20 @@ fn restore(file: &Path, force: bool, no_start: bool) -> Result<i32> {
             }
             h.mounts = h.mounts.map(|l| l.into_iter().filter(|m| m.typ == "tmpfs").collect());
             h.volumes_from = None;
-            h.binds = Some(c.mounts.iter().filter(|m| m.typ != "tmpfs").map(|m| format!("{}:{}{}", if m.typ == "volume" { &m.name } else { &m.source }, m.destination, if m.rw { "" } else { ":ro" })).collect());
+            h.binds = Some(
+                c.mounts
+                    .iter()
+                    .filter(|m| m.typ != "tmpfs")
+                    .map(|m| {
+                        format!(
+                            "{}:{}{}",
+                            if m.typ == "volume" { &m.name } else { &m.source },
+                            m.destination,
+                            if m.rw { "" } else { ":ro" }
+                        )
+                    })
+                    .collect(),
+            );
             let nc = NetworkingConfig { endpoints_config: c.networks.iter().map(|(k, v)| (k.clone(), Some(v.clone()))).collect() };
             let mut cfg = c.config.clone();
             cfg.volumes.clear();

@@ -52,7 +52,10 @@ pub fn parse_mac(s: &str) -> Result<[u8; 6]> {
     v.and_then(|v| v.try_into().ok()).ok_or_else(|| Error::Invalid(format!("invalid MAC address {s:?}")))
 }
 fn valid_name(n: &str) -> bool {
-    !n.is_empty() && n.len() <= 255 && n.as_bytes()[0].is_ascii_alphanumeric() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+    !n.is_empty()
+        && n.len() <= 255
+        && n.as_bytes()[0].is_ascii_alphanumeric()
+        && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 fn sysctl(key: &str, val: &str) -> std::io::Result<()> {
     let p = format!("/proc/sys/{key}");
@@ -172,7 +175,9 @@ impl NetManager {
                 }
                 let net = Cidr::parse(&i.subnet)?;
                 if let Some(o) = used.iter().find(|o| o.overlaps(&net)) {
-                    return Err(Error::Forbidden(format!("invalid pool request: Pool overlaps with other one on this address space ({net} and {o})")));
+                    return Err(Error::Forbidden(format!(
+                        "invalid pool request: Pool overlaps with other one on this address space ({net} and {o})"
+                    )));
                 }
                 if net.addr.is_ipv6() {
                     c.enable_ipv6 = true;
@@ -183,7 +188,12 @@ impl NetManager {
                 if i.gateway.is_empty() {
                     i.gateway = net.nth(1).to_string();
                 } else {
-                    let g: IpAddr = i.gateway.split('/').next().and_then(|g| g.parse().ok()).ok_or_else(|| Error::Invalid(format!("invalid gateway {:?}", i.gateway)))?;
+                    let g: IpAddr = i
+                        .gateway
+                        .split('/')
+                        .next()
+                        .and_then(|g| g.parse().ok())
+                        .ok_or_else(|| Error::Invalid(format!("invalid gateway {:?}", i.gateway)))?;
                     if !net.contains(g) {
                         return Err(Error::Invalid(format!("gateway {g} is not inside subnet {net}")));
                     }
@@ -207,7 +217,10 @@ impl NetManager {
                     return Err(Error::Invalid(format!("invalid bridge name {b:?} (15 characters at most)")));
                 }
                 if all.iter().any(|n| n.is_bridge() && n.bridge_name() == *b) {
-                    return Err(Error::Forbidden(format!("cannot create network {}: bridge name {b} is already used by another network", c.name)));
+                    return Err(Error::Forbidden(format!(
+                        "cannot create network {}: bridge name {b} is already used by another network",
+                        c.name
+                    )));
                 }
             }
         }
@@ -236,7 +249,11 @@ impl NetManager {
         let st = self.state(&n.id);
         if !st.endpoints.is_empty() {
             let who: Vec<_> = st.endpoints.values().map(|e| e.container_name.clone()).collect();
-            return Err(Error::Forbidden(format!("error while removing network: network {} has active endpoints (in use by: {})", n.name, who.join(", "))));
+            return Err(Error::Forbidden(format!(
+                "error while removing network: network {} has active endpoints (in use by: {})",
+                n.name,
+                who.join(", ")
+            )));
         }
         fs::remove_file(self.file(&n.id))?;
         let _ = fs::remove_file(self.state_file(&n.id));
@@ -499,12 +516,15 @@ fn configure(n: &Network, e: &Endpoint, default_route: bool) -> Result<()> {
 fn allocate(n: &Network, v4: bool, st: &NetState, want: Option<IpAddr>) -> Result<Option<IpAddr>> {
     let Some((net, gw)) = (if v4 { n.v4() } else { n.v6() }) else {
         return match want {
-            Some(ip) => Err(Error::Invalid(format!("network {} has no {} subnet for address {ip}", n.name, if v4 { "IPv4" } else { "IPv6" }))),
+            Some(ip) => {
+                Err(Error::Invalid(format!("network {} has no {} subnet for address {ip}", n.name, if v4 { "IPv4" } else { "IPv6" })))
+            }
             None => Ok(None),
         };
     };
     let cfg = n.config_for(v4);
-    let mut used: BTreeSet<IpAddr> = st.endpoints.values().flat_map(|e| [e.ipv4.map(IpAddr::from), e.ipv6.map(IpAddr::from)]).flatten().collect();
+    let mut used: BTreeSet<IpAddr> =
+        st.endpoints.values().flat_map(|e| [e.ipv4.map(IpAddr::from), e.ipv6.map(IpAddr::from)]).flatten().collect();
     used.insert(gw);
     if let Some(aux) = cfg.and_then(|c| c.auxiliary_addresses.as_ref()) {
         used.extend(aux.values().filter_map(|a| a.parse::<IpAddr>().ok()));

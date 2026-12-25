@@ -75,7 +75,9 @@ impl<R: Read> Read for Bounded<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.inner.read(buf)?;
         self.left = self.left.checked_sub(n as u64).ok_or_else(|| {
-            io::Error::other("layer expands beyond the allowed size (possible decompression bomb); raise KANGURO_MAX_LAYER_GIB if this is expected")
+            io::Error::other(
+                "layer expands beyond the allowed size (possible decompression bomb); raise KANGURO_MAX_LAYER_GIB if this is expected",
+            )
         })?;
         self.since_check += n as u64;
         if self.since_check > 64 << 20 {
@@ -94,7 +96,9 @@ pub fn decompress<'a, R: Read + 'a>(r: R) -> io::Result<Box<dyn Read + 'a>> {
     let magic = io::BufRead::fill_buf(&mut r)?;
     if magic.starts_with(&[0x1f, 0x8b]) {
         Ok(Box::new(flate2::bufread::MultiGzDecoder::new(r)))
-    } else if magic.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) || (magic.len() >= 4 && magic[1..4] == [0x2a, 0x4d, 0x18] && magic[0] & 0xf0 == 0x50) {
+    } else if magic.starts_with(&[0x28, 0xb5, 0x2f, 0xfd])
+        || (magic.len() >= 4 && magic[1..4] == [0x2a, 0x4d, 0x18] && magic[0] & 0xf0 == 0x50)
+    {
         Ok(Box::new(zstd::stream::read::Decoder::with_buffer(r)?))
     } else if magic.starts_with(b"BZh") || magic.starts_with(&[0xfd, b'7', b'z', b'X', b'Z']) {
         Err(io::Error::new(io::ErrorKind::Unsupported, "bzip2 and xz archives are not supported; use gzip, zstd or plain tar"))
@@ -158,9 +162,7 @@ fn split(p: &Path) -> Result<(PathBuf, &OsStr)> {
 fn remove_at(dir: &OwnedFd, name: &OsStr) -> Result<()> {
     match unlinkat(dir, name, UnlinkatFlags::NoRemoveDir) {
         Ok(()) | Err(Errno::ENOENT) => Ok(()),
-        Err(Errno::EISDIR | Errno::EPERM) => {
-            fs::remove_dir_all(fd_path(dir).join(name)).map_err(Into::into)
-        }
+        Err(Errno::EISDIR | Errno::EPERM) => fs::remove_dir_all(fd_path(dir).join(name)).map_err(Into::into),
         Err(e) => Err(e.into()),
     }
 }
@@ -266,10 +268,16 @@ fn unpack(r: &mut impl Read, dest: &Path, opts: &ExtractOpts) -> Result<(u64, u6
                 let tpath = clean_abs(OsStr::from_bytes(&target));
                 let (tp, tn) = split(&tpath)?;
                 // Resolve the target's parent in scope, then link without following.
-                let tdir = open_in_root(&dirs.root, &tp, OFlag::O_PATH | OFlag::O_DIRECTORY, Mode::empty())
-                    .ctx(format!("{}: hard link target {}", path.display(), tpath.display()))?;
-                linkat(&tdir, tn, &dir, name.as_os_str(), LinkatFlags::empty())
-                    .ctx(format!("hard link {} -> {}", path.display(), tpath.display()))?;
+                let tdir = open_in_root(&dirs.root, &tp, OFlag::O_PATH | OFlag::O_DIRECTORY, Mode::empty()).ctx(format!(
+                    "{}: hard link target {}",
+                    path.display(),
+                    tpath.display()
+                ))?;
+                linkat(&tdir, tn, &dir, name.as_os_str(), LinkatFlags::empty()).ctx(format!(
+                    "hard link {} -> {}",
+                    path.display(),
+                    tpath.display()
+                ))?;
                 continue; // shares the inode: metadata already set
             }
             tar::EntryType::Fifo => {

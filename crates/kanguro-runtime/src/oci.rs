@@ -27,11 +27,7 @@ impl Executor for Exec {
     fn exec(&self, spec: &Spec) -> Result<(), ExecutorError> {
         let init = spec.annotations().as_ref().is_some_and(|a| a.get(INIT).is_some_and(|v| v == "true"));
         // Only for the container's first process, never for `exec`.
-        if init && nix::unistd::getpid().as_raw() == 1 {
-            run_init(spec)
-        } else {
-            DefaultExecutor {}.exec(spec)
-        }
+        if init && nix::unistd::getpid().as_raw() == 1 { run_init(spec) } else { DefaultExecutor {}.exec(spec) }
     }
     fn validate(&self, spec: &Spec) -> Result<(), ExecutorValidationError> {
         DefaultExecutor {}.validate(spec)
@@ -117,7 +113,17 @@ struct Args {
 }
 
 fn parse(argv: Vec<String>) -> Result<(String, Args)> {
-    let mut a = Args { root: "/run/kanguro/oci".into(), log: None, bundle: ".".into(), pid_file: None, console: None, process: None, force: false, detach: false, rest: vec![] };
+    let mut a = Args {
+        root: "/run/kanguro/oci".into(),
+        log: None,
+        bundle: ".".into(),
+        pid_file: None,
+        console: None,
+        process: None,
+        force: false,
+        detach: false,
+        rest: vec![],
+    };
     let mut cmd = None;
     let mut it = argv.into_iter();
     while let Some(x) = it.next() {

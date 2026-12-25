@@ -12,7 +12,9 @@ use std::time::Duration;
 pub fn ping() -> Result<Resp> {
     let mut r = resp(200, "text/plain; charset=utf-8", full("OK"));
     let h = r.headers_mut();
-    for (k, v) in [("builder-version", "1"), ("swarm", "inactive"), ("cache-control", "no-cache, no-store, must-revalidate"), ("pragma", "no-cache")] {
+    for (k, v) in
+        [("builder-version", "1"), ("swarm", "inactive"), ("cache-control", "no-cache, no-store, must-revalidate"), ("pragma", "no-cache")]
+    {
         h.insert(k, v.parse().expect("static"));
     }
     Ok(r)
@@ -82,12 +84,17 @@ pub async fn networks(e: Engine, r: Req) -> Result<Resp> {
                     v.is_empty() || v.iter().any(|x| t(x))
                 };
                 let builtin = matches!(n.name.as_str(), "bridge" | "host" | "none");
-                any("name", &|x| n.name.contains(x.trim_matches(['^', '$'])) && (!x.starts_with('^') || n.name.starts_with(x.trim_matches(['^', '$']))) && (!x.ends_with('$') || n.name.ends_with(x.trim_matches(['^', '$']))))
-                    && any("id", &|x| n.id.starts_with(x))
+                any("name", &|x| {
+                    n.name.contains(x.trim_matches(['^', '$']))
+                        && (!x.starts_with('^') || n.name.starts_with(x.trim_matches(['^', '$'])))
+                        && (!x.ends_with('$') || n.name.ends_with(x.trim_matches(['^', '$'])))
+                }) && any("id", &|x| n.id.starts_with(x))
                     && any("driver", &|x| n.driver == x)
                     && any("type", &|x| (x == "builtin") == builtin)
                     && any("scope", &|x| x == "local")
-                    && vals("label").iter().all(|l| l.split_once('=').map_or(n.labels.contains_key(*l), |(a, b)| n.labels.get(a).is_some_and(|v| v == b)))
+                    && vals("label")
+                        .iter()
+                        .all(|l| l.split_once('=').map_or(n.labels.contains_key(*l), |(a, b)| n.labels.get(a).is_some_and(|v| v == b)))
             })
             .map(|n| e.network_json(n, false))
             .collect::<Vec<_>>())
@@ -196,7 +203,10 @@ pub async fn volumes(e: Engine, r: Req) -> Result<Resp> {
                     "name" => v.name.contains(x.as_str()),
                     "driver" => v.driver == *x,
                     "dangling" => e.volume_users(&v.name).is_empty() == !matches!(x.as_str(), "false" | "0"),
-                    "label" => v.labels.as_ref().is_some_and(|l| x.split_once('=').map_or(l.contains_key(x), |(a, b)| l.get(a).is_some_and(|y| y == b))),
+                    "label" => v
+                        .labels
+                        .as_ref()
+                        .is_some_and(|l| x.split_once('=').map_or(l.contains_key(x), |(a, b)| l.get(a).is_some_and(|y| y == b))),
                     _ => true,
                 })
             })

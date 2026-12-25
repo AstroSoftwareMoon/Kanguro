@@ -9,7 +9,13 @@ use std::path::Path;
 use std::process::Command;
 
 fn out(cmd: &str, args: &[&str]) -> Option<String> {
-    Command::new(cmd).args(args).env("LC_ALL", "C").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    Command::new(cmd)
+        .args(args)
+        .env("LC_ALL", "C")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
 /// Listening ports with the program that owns them.
@@ -50,7 +56,13 @@ pub fn run() -> Result<i32> {
         .iter()
         .flat_map(|(n, note)| {
             let t = out("systemctl", &["list-units", "--all", "--plain", "--no-legend", &format!("{n}*")]).unwrap_or_default();
-            t.lines().filter_map(|l| { let w: Vec<&str> = l.split_whitespace().collect(); (w.get(1) == Some(&"loaded") && (w[0].ends_with(".service") || w[0].ends_with(".timer"))).then(|| json!({"unit": w[0], "state": w.get(2), "note": note})) }).collect::<Vec<_>>()
+            t.lines()
+                .filter_map(|l| {
+                    let w: Vec<&str> = l.split_whitespace().collect();
+                    (w.get(1) == Some(&"loaded") && (w[0].ends_with(".service") || w[0].ends_with(".timer")))
+                        .then(|| json!({"unit": w[0], "state": w.get(2), "note": note}))
+                })
+                .collect::<Vec<_>>()
         })
         .collect();
     let p = ports();
@@ -65,7 +77,9 @@ pub fn run() -> Result<i32> {
             if let Some(p) = c["Labels"][kanguro_migrate::switch::project_label()].as_str() {
                 *projects.entry(p.into()).or_default() += 1;
             }
-            cs.push(json!({"name": c["Names"][0].as_str().unwrap_or("").trim_start_matches('/'), "image": c["Image"], "state": c["State"]}));
+            cs.push(
+                json!({"name": c["Names"][0].as_str().unwrap_or("").trim_start_matches('/'), "image": c["Image"], "state": c["State"]}),
+            );
         }
         let vols = d.get("/volumes").unwrap_or_default()["Volumes"].as_array().map_or(0, Vec::len);
         docker = json!({"version": v["Version"], "containers": cs, "projects": projects, "volumes": vols});
@@ -81,7 +95,9 @@ pub fn run() -> Result<i32> {
         }
     }
     let ufw = out("ufw", &["status"]).map(|s| s.contains("Status: active"));
-    let nft = out("nft", &["list", "tables"]).map(|t| t.lines().map(|l| l.trim_start_matches("table ").to_string()).collect::<Vec<_>>()).unwrap_or_default();
+    let nft = out("nft", &["list", "tables"])
+        .map(|t| t.lines().map(|l| l.trim_start_matches("table ").to_string()).collect::<Vec<_>>())
+        .unwrap_or_default();
     let fw = json!({"ufw_active": ufw, "nft_tables": nft, "forward_policy": out("iptables", &["-S", "FORWARD"]).and_then(|t| t.lines().next().map(str::to_string))});
     if ufw == Some(true) {
         risks.push("UFW is active. As with Docker, ports published by containers on 0.0.0.0 are reachable even if UFW does not allow them; publish on 127.0.0.1 what should stay private".into());
@@ -90,9 +106,14 @@ pub fn run() -> Result<i32> {
         risks.push("firewalld is running: add Kanguro's bridges to its trusted zone".into());
     }
     if !cgroup::is_v2() {
-        risks.push("this machine uses cgroup v1: memory and CPU limits are not guaranteed. Boot with systemd.unified_cgroup_hierarchy=1".into());
+        risks.push(
+            "this machine uses cgroup v1: memory and CPU limits are not guaranteed. Boot with systemd.unified_cgroup_hierarchy=1".into(),
+        );
     }
-    for (_, a, prog) in p.iter().filter(|(_, a, prog)| (a.starts_with("0.0.0.0:") || a.starts_with("*:") || a.starts_with("[::]:")) && ["mongod", "redis-server", "mysqld", "mariadbd", "postgres"].contains(&prog.as_str())) {
+    for (_, a, prog) in p.iter().filter(|(_, a, prog)| {
+        (a.starts_with("0.0.0.0:") || a.starts_with("*:") || a.starts_with("[::]:"))
+            && ["mongod", "redis-server", "mysqld", "mariadbd", "postgres"].contains(&prog.as_str())
+    }) {
         risks.push(format!("{prog} listens on {a}, reachable from the network. Unrelated to containers, but worth checking"));
     }
     let v = json!({"docker": docker, "services": services, "ports": p.iter().map(|(a, b, c)| json!({"protocol": a, "address": b, "program": c})).collect::<Vec<_>>(), "firewall": fw, "risks": risks});
@@ -103,13 +124,26 @@ pub fn run() -> Result<i32> {
     println!("{} {}\n", term::brand("Kanguro scan"), term::dim(&tr!("read-only: nothing is changed")));
     if let Some(cs) = docker["containers"].as_array() {
         println!("{} {}", term::bold("Docker"), docker["version"].as_str().unwrap_or(""));
-        term::table(&[&tr!("CONTAINER"), &tr!("IMAGE"), &tr!("STATE")], &cs.iter().map(|c| ["name", "image", "state"].iter().map(|k| c[*k].as_str().unwrap_or("").to_string()).collect()).collect::<Vec<_>>());
-        println!("{}\n", term::dim(&tr!("{} volumes, {} Compose projects", docker["volumes"], docker["projects"].as_object().map_or(0, |p| p.len()))));
+        term::table(
+            &[&tr!("CONTAINER"), &tr!("IMAGE"), &tr!("STATE")],
+            &cs.iter()
+                .map(|c| ["name", "image", "state"].iter().map(|k| c[*k].as_str().unwrap_or("").to_string()).collect())
+                .collect::<Vec<_>>(),
+        );
+        println!(
+            "{}\n",
+            term::dim(&tr!("{} volumes, {} Compose projects", docker["volumes"], docker["projects"].as_object().map_or(0, |p| p.len())))
+        );
     }
     if !services.is_empty() {
         println!("{}", term::bold(&tr!("Services on this machine")));
         for s in &services {
-            println!("  {:<28} {:<9} {}", s["unit"].as_str().unwrap_or(""), s["state"].as_str().unwrap_or(""), term::dim(&crate::i18n::t(s["note"].as_str().unwrap_or(""))));
+            println!(
+                "  {:<28} {:<9} {}",
+                s["unit"].as_str().unwrap_or(""),
+                s["state"].as_str().unwrap_or(""),
+                term::dim(&crate::i18n::t(s["note"].as_str().unwrap_or("")))
+            );
         }
         println!();
     }
@@ -120,7 +154,16 @@ pub fn run() -> Result<i32> {
         }
         println!();
     }
-    println!("{}  UFW: {}  nftables: {}\n", term::bold(&tr!("Firewall")), match ufw { Some(true) => tr!("active"), Some(false) => tr!("inactive"), None => tr!("not installed") }, if nft.is_empty() { "-".into() } else { nft.join(", ") });
+    println!(
+        "{}  UFW: {}  nftables: {}\n",
+        term::bold(&tr!("Firewall")),
+        match ufw {
+            Some(true) => tr!("active"),
+            Some(false) => tr!("inactive"),
+            None => tr!("not installed"),
+        },
+        if nft.is_empty() { "-".into() } else { nft.join(", ") }
+    );
     if risks.is_empty() {
         term::ok(tr!("No conflicts found"));
     } else {
@@ -148,7 +191,9 @@ pub fn ptero(c: Ptero) -> Result<i32> {
     let root = nix::unistd::geteuid().is_root();
     add("User", Some(root), if root { "root".into() } else { "Wings needs the server mode: run this as root".into() });
 
-    let unit = ["wings.service", "pterodactyl-wings.service"].iter().find(|u| out("systemctl", &["show", u, "-p", "LoadState", "--value"]).is_some_and(|s| s.trim() == "loaded"));
+    let unit = ["wings.service", "pterodactyl-wings.service"]
+        .iter()
+        .find(|u| out("systemctl", &["show", u, "-p", "LoadState", "--value"]).is_some_and(|s| s.trim() == "loaded"));
     match unit {
         Some(u) => {
             let env = out("systemctl", &["show", u, "-p", "Environment", "--value"]).unwrap_or_default();
@@ -156,36 +201,81 @@ pub fn ptero(c: Ptero) -> Result<i32> {
             let active = out("systemctl", &["is-active", u]).is_some();
             add("Wings service", Some(active), format!("{u} {}", if active { "active" } else { "is not running: systemctl start wings" }));
             let set = env.split_whitespace().any(|x| x == want);
-            add("Wings connection", Some(set), if set { want } else { format!("{u} still uses Docker. `kanguro switch` changes it, or add Environment={want} with `systemctl edit {u}`") });
+            add(
+                "Wings connection",
+                Some(set),
+                if set {
+                    want
+                } else {
+                    format!("{u} still uses Docker. `kanguro switch` changes it, or add Environment={want} with `systemctl edit {u}`")
+                },
+            );
         }
         None => add("Wings service", None, "no systemd service named wings was found".into()),
     }
     let ver = out("wings", &["--version"]).or_else(|| out("/usr/local/bin/wings", &["--version"]));
-    add("Wings version", ver.as_ref().map(|_| true), ver.map(|v| v.lines().next().unwrap_or("").to_string()).unwrap_or_else(|| "the wings binary is not in the PATH".into()));
+    add(
+        "Wings version",
+        ver.as_ref().map(|_| true),
+        ver.map(|v| v.lines().next().unwrap_or("").to_string()).unwrap_or_else(|| "the wings binary is not in the PATH".into()),
+    );
 
     let sock = UnixStream::connect(p.api_socket()).is_ok();
-    add("Kanguro socket", Some(sock), if sock { p.api_socket().display().to_string() } else { format!("{} does not answer: systemctl start kanguro", p.api_socket().display()) });
+    add(
+        "Kanguro socket",
+        Some(sock),
+        if sock {
+            p.api_socket().display().to_string()
+        } else {
+            format!("{} does not answer: systemctl start kanguro", p.api_socket().display())
+        },
+    );
     if let Some(m) = std::fs::metadata(p.api_socket()).ok().map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o777) {
-        add("Socket permissions", Some(m & 0o007 == 0), format!("{m:o}{}", if m & 0o007 != 0 { ": any user of this machine has root through it" } else { "" }));
+        add(
+            "Socket permissions",
+            Some(m & 0o007 == 0),
+            format!("{m:o}{}", if m & 0o007 != 0 { ": any user of this machine has root through it" } else { "" }),
+        );
     }
     let v2 = cgroup::is_v2();
-    add("cgroup v2", Some(v2), if v2 { "available".into() } else { "missing: limits will not work. Boot with systemd.unified_cgroup_hierarchy=1".into() });
+    add(
+        "cgroup v2",
+        Some(v2),
+        if v2 { "available".into() } else { "missing: limits will not work. Boot with systemd.unified_cgroup_hierarchy=1".into() },
+    );
     if v2 {
         let c = std::fs::read_to_string("/sys/fs/cgroup/cgroup.controllers").unwrap_or_default();
-        let miss: Vec<&str> = ["cpu", "cpuset", "io", "memory", "pids"].into_iter().filter(|x| !c.split_whitespace().any(|y| y == *x)).collect();
+        let miss: Vec<&str> =
+            ["cpu", "cpuset", "io", "memory", "pids"].into_iter().filter(|x| !c.split_whitespace().any(|y| y == *x)).collect();
         add("Controllers", Some(miss.is_empty()), if miss.is_empty() { c.trim().into() } else { format!("missing: {}", miss.join(", ")) });
         let sw = cgroup::swap_supported();
-        add("Swap limit", Some(sw).filter(|x| *x), if sw { "available".into() } else { "not available: add swapaccount=1 to the kernel command line if your servers use swap limits".into() });
+        add(
+            "Swap limit",
+            Some(sw).filter(|x| *x),
+            if sw {
+                "available".into()
+            } else {
+                "not available: add swapaccount=1 to the kernel command line if your servers use swap limits".into()
+            },
+        );
         let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
         let mut k = kernel.trim().split(['.', '-']).filter_map(|x| x.parse::<u32>().ok());
         let burst = (k.next().unwrap_or(0), k.next().unwrap_or(0)) >= (5, 14);
-        add("CPU burst", Some(burst).filter(|x| *x), format!("kernel {}{}", kernel.trim(), if burst { "" } else { ": needs 5.14 or newer; Wings works without it" }));
+        add(
+            "CPU burst",
+            Some(burst).filter(|x| *x),
+            format!("kernel {}{}", kernel.trim(), if burst { "" } else { ": needs 5.14 or newer; Wings works without it" }),
+        );
     }
     if root && let Ok(e) = crate::open() {
         match e.nets.get("pterodactyl_nw") {
             Ok(n) => {
                 let up = Path::new("/sys/class/net").join(n.bridge_name()).exists();
-                add("Network", Some(up), format!("pterodactyl_nw ({}, {})", n.bridge_name(), n.v4().map(|v| v.0.to_string()).unwrap_or_default()));
+                add(
+                    "Network",
+                    Some(up),
+                    format!("pterodactyl_nw ({}, {})", n.bridge_name(), n.v4().map(|v| v.0.to_string()).unwrap_or_default()),
+                );
             }
             Err(_) => add("Network", None, "pterodactyl_nw does not exist yet: Wings creates it when it starts".into()),
         }
@@ -199,17 +289,31 @@ pub fn ptero(c: Ptero) -> Result<i32> {
         let ok = Path::new(&data).is_dir();
         add("Server data", Some(ok), if ok { data } else { format!("{data} does not exist") });
         let used = ports();
-        for (what, port) in [("API port", c["api"]["port"].as_u64().unwrap_or(8080)), ("SFTP port", c["system"]["sftp"]["bind_port"].as_u64().unwrap_or(2022))] {
+        for (what, port) in [
+            ("API port", c["api"]["port"].as_u64().unwrap_or(8080)),
+            ("SFTP port", c["system"]["sftp"]["bind_port"].as_u64().unwrap_or(2022)),
+        ] {
             let who = used.iter().find(|(pr, a, _)| pr == "tcp" && a.ends_with(&format!(":{port}"))).map(|x| x.2.clone());
             let ok = who.as_deref().is_none_or(|w| w == "wings");
-            add(if what == "API port" { "API port" } else { "SFTP port" }, Some(ok), match who { None => format!("{port} is free (Wings is not listening)"), Some(w) if ok => format!("{port} ({w})"), Some(w) => format!("{port} is used by {w}") });
+            add(
+                if what == "API port" { "API port" } else { "SFTP port" },
+                Some(ok),
+                match who {
+                    None => format!("{port} is free (Wings is not listening)"),
+                    Some(w) if ok => format!("{port} ({w})"),
+                    Some(w) => format!("{port} is used by {w}"),
+                },
+            );
         }
     } else {
         add("Wings configuration", None, "/etc/pterodactyl/config.yml not found or not readable".into());
     }
     let bad = l.iter().filter(|x| x.1 == Some(false)).count();
     if term::json() {
-        println!("{}", serde_json::to_string_pretty(&l.iter().map(|(n, ok, m)| json!({"check": n, "ok": ok, "detail": m})).collect::<Vec<_>>())?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&l.iter().map(|(n, ok, m)| json!({"check": n, "ok": ok, "detail": m})).collect::<Vec<_>>())?
+        );
         return Ok((bad > 0) as i32);
     }
     for (n, ok, m) in &l {
@@ -221,6 +325,10 @@ pub fn ptero(c: Ptero) -> Result<i32> {
         println!("{mark} {:<20} {}", crate::i18n::t(n), m);
     }
     println!();
-    if bad == 0 { term::ok(tr!("Ready for Pterodactyl")) } else { term::warn(tr!("{} problems to fix", bad)) }
+    if bad == 0 {
+        term::ok(tr!("Ready for Pterodactyl"))
+    } else {
+        term::warn(tr!("{} problems to fix", bad))
+    }
     Ok((bad > 0) as i32)
 }

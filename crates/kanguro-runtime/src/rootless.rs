@@ -9,8 +9,8 @@
 use crate::client::{Decoder, Reply, send};
 use crate::{Error, Paths, Result};
 use kanguro_image::error::Ctx;
-use kanguro_net::proxy::bind_socket;
 use kanguro_net::Proto;
+use kanguro_net::proxy::bind_socket;
 use nix::sched::{CloneFlags, setns, unshare};
 use nix::unistd::{ForkResult, Pid, fork, getegid, geteuid};
 use serde::{Deserialize, Serialize};
@@ -95,12 +95,24 @@ fn launch(p: &Paths, d: &Path) -> Result<()> {
     // outlive the terminal.
     let path = std::env::var("PATH").unwrap_or_default();
     let mut c = Command::new("systemd-run");
-    c.args(["--user", "--quiet", "--collect", "--unit=kanguro-rootless", "-p", "Delegate=yes", "-p", "KillMode=process", "-p", "Type=exec"]);
+    c.args([
+        "--user",
+        "--quiet",
+        "--collect",
+        "--unit=kanguro-rootless",
+        "-p",
+        "Delegate=yes",
+        "-p",
+        "KillMode=process",
+        "-p",
+        "Type=exec",
+    ]);
     c.arg(format!("--setenv=PATH={path}"));
     for (k, v) in p.as_env() {
         c.arg(format!("--setenv={k}={}", v.display()));
     }
-    let by_systemd = c.arg(&exe).arg("__rootless").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    let by_systemd =
+        c.arg(&exe).arg("__rootless").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
     if !by_systemd {
         let mut c = Command::new(&exe);
         c.arg("__rootless").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -152,7 +164,8 @@ fn host_side(p: &Paths, d: &Path) -> Result<()> {
     let mut cg = String::new();
     // Inside the delegated unit: step into a leaf so the unit's own cgroup can
     // hand controllers down.
-    if let Some(own) = fs::read_to_string("/proc/self/cgroup").ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("0::").map(str::to_string)))
+    if let Some(own) =
+        fs::read_to_string("/proc/self/cgroup").ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("0::").map(str::to_string)))
         && own.ends_with("/kanguro-rootless.service")
     {
         let leaf = Path::new("/sys/fs/cgroup").join(own.trim_start_matches('/')).join("_helpers");
@@ -176,7 +189,9 @@ fn host_side(p: &Paths, d: &Path) -> Result<()> {
     drop(b);
     let mut one = [0u8; 1];
     a.read_exact(&mut one).map_err(|_| {
-        Error::Other(fs::read_to_string(d.join("error")).ok().filter(|e| !e.is_empty()).unwrap_or_else(|| "cannot create user namespaces".into()))
+        Error::Other(
+            fs::read_to_string(d.join("error")).ok().filter(|e| !e.is_empty()).unwrap_or_else(|| "cannot create user namespaces".into()),
+        )
     })?;
     map_ids(child, uid, gid)?;
     a.write_all(b"m")?;
@@ -184,7 +199,21 @@ fn host_side(p: &Paths, d: &Path) -> Result<()> {
 
     // `pasta` gives the inner namespace the host's addresses and routes.
     let out = Command::new("pasta")
-        .args(["--config-net", "--quiet", "--no-map-gw", "--dns-forward", &DNS.to_string(), "-t", "none", "-u", "none", "-T", "none", "-U", "none"])
+        .args([
+            "--config-net",
+            "--quiet",
+            "--no-map-gw",
+            "--dns-forward",
+            &DNS.to_string(),
+            "-t",
+            "none",
+            "-u",
+            "none",
+            "-T",
+            "none",
+            "-U",
+            "none",
+        ])
         .arg(child.as_raw().to_string())
         .stdin(Stdio::null())
         .output();
@@ -217,7 +246,9 @@ fn host_side(p: &Paths, d: &Path) -> Result<()> {
 fn map_ids(child: Pid, uid: u32, gid: u32) -> Result<()> {
     let run = |tool: &str, id: u32, file: &str| -> Result<bool> {
         let Some((start, n)) = sub_range(file, uid) else { return Ok(false) };
-        let o = Command::new(tool).args([child.as_raw().to_string(), "0".into(), id.to_string(), "1".into(), "1".into(), start.to_string(), n.to_string()]).output();
+        let o = Command::new(tool)
+            .args([child.as_raw().to_string(), "0".into(), id.to_string(), "1".into(), "1".into(), start.to_string(), n.to_string()])
+            .output();
         match o {
             Ok(o) if o.status.success() => Ok(true),
             Ok(o) => Err(Error::Other(format!("{tool}: {}", String::from_utf8_lossy(&o.stderr).trim()))),
@@ -277,7 +308,9 @@ fn keeper(p: &Paths, d: &Path, sync: &mut UnixStream) -> Result<()> {
             if let Ok(Some(id)) = dec.next::<String>() {
                 let mut f = dec.fds.drain(..);
                 break match (f.next(), f.next()) {
-                    (Some(sock), Some(log)) => crate::engine::spawn_shim(p, &id, sock, log.into()).map_or_else(|e| Reply::err(&e), |()| Reply::Ok),
+                    (Some(sock), Some(log)) => {
+                        crate::engine::spawn_shim(p, &id, sock, log.into()).map_or_else(|e| Reply::err(&e), |()| Reply::Ok)
+                    }
                     _ => Reply::err(&Error::Invalid("missing descriptors".into())),
                 };
             }

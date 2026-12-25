@@ -47,7 +47,14 @@ fn compile(rules: &[Value]) -> Result<Vec<Insn>> {
             _ => {}
         }
         let acc = r["access"].as_str().unwrap_or("rwm");
-        let mask = acc.bytes().fold(0, |m, c| m | match c { b'm' => 1, b'r' => 2, b'w' => 4, _ => 0 });
+        let mask = acc.bytes().fold(0, |m, c| {
+            m | match c {
+                b'm' => 1,
+                b'r' => 2,
+                b'w' => 4,
+                _ => 0,
+            }
+        });
         if mask != 7 {
             b.push(insn(MOV_X, 6, 2, 0, 0));
             b.push(insn(AND_K, 6, 0, 0, mask));
@@ -132,7 +139,13 @@ pub fn attach(cgroup: &Path, rules: &[Value]) -> Result<()> {
     let dir = std::fs::File::open(cgroup).ctx(cgroup.display())?;
     bpf(
         BPF_PROG_ATTACH,
-        &AttachAttr { target_fd: dir.as_raw_fd() as u32, attach_bpf_fd: fd.as_raw_fd() as u32, attach_type: ATTACH_CGROUP_DEVICE, attach_flags: ALLOW_MULTI, replace_bpf_fd: 0 },
+        &AttachAttr {
+            target_fd: dir.as_raw_fd() as u32,
+            attach_bpf_fd: fd.as_raw_fd() as u32,
+            attach_type: ATTACH_CGROUP_DEVICE,
+            attach_flags: ALLOW_MULTI,
+            replace_bpf_fd: 0,
+        },
     )
     .ctx("attaching the device filter")?;
     Ok(())

@@ -268,7 +268,9 @@ impl Ui for TermUi {
             return;
         }
         let mark = match status {
-            "Started" | "Running" | "Healthy" | "Created" | "Removed" | "Stopped" | "Built" | "Pulled" | "Restarted" | "Enabled" => term::green("✔"),
+            "Started" | "Running" | "Healthy" | "Created" | "Removed" | "Stopped" | "Built" | "Pulled" | "Restarted" | "Enabled" => {
+                term::green("✔")
+            }
             "Error" => term::red("✘"),
             _ => term::brand("•"),
         };
@@ -301,7 +303,10 @@ fn follow(e: &Engine, list: &[Container], o: &ReadOpts, prefix: bool, stop: Arc<
                 let _ = read(
                     &e.log_path(c),
                     o,
-                    || !stop.load(Ordering::Acquire) && matches!(e.state(&c.id).status, Status::Running | Status::Paused | Status::Restarting),
+                    || {
+                        !stop.load(Ordering::Acquire)
+                            && matches!(e.state(&c.id).status, Status::Running | Status::Paused | Status::Restarting)
+                    },
                     |_, b| {
                         let _g = out.lock();
                         let mut so = std::io::stdout().lock();
@@ -329,14 +334,23 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
         if quiet {
             l.iter().for_each(|p| println!("{}", p.0));
         } else if term::json() {
-            println!("{}", serde_json::to_string_pretty(&l.iter().map(|(n, s, f)| json!({"Name": n, "Status": s, "ConfigFiles": f})).collect::<Vec<_>>())?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &l.iter().map(|(n, s, f)| json!({"Name": n, "Status": s, "ConfigFiles": f})).collect::<Vec<_>>()
+                )?
+            );
         } else {
             term::table(&["NAME", "STATUS", "CONFIG FILES"], &l.into_iter().map(|(n, s, f)| vec![n, s, f]).collect::<Vec<_>>());
         }
         return Ok(0);
     }
     let targets: Vec<String> = match &a.cmd {
-        Cmd::Up { services, .. } | Cmd::Build { services, .. } | Cmd::Pull { services, .. } | Cmd::Create { services } | Cmd::Watch { services } => services.clone(),
+        Cmd::Up { services, .. }
+        | Cmd::Build { services, .. }
+        | Cmd::Pull { services, .. }
+        | Cmd::Create { services }
+        | Cmd::Watch { services } => services.clone(),
         Cmd::Run { service, .. } => vec![service.clone()],
         // Operate on everything the project has, whatever the profiles.
         Cmd::Down { .. } => vec![],
@@ -347,23 +361,65 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
     if matches!(a.cmd, Cmd::Ps { .. } | Cmd::Logs { .. } | Cmd::Stop { .. } | Cmd::Exec { .. }) && profiles.is_empty() {
         profiles.push("*".into());
     }
-    let p: Project = load(&LoadOptions { files: a.file, project_dir: a.project_directory, name: a.project_name, env_files: a.env_file, profiles, targets }, &mut warn)?;
+    let p: Project = load(
+        &LoadOptions { files: a.file, project_dir: a.project_directory, name: a.project_name, env_files: a.env_file, profiles, targets },
+        &mut warn,
+    )?;
     if !matches!(a.cmd, Cmd::Config { quiet: true, .. }) {
         warn.iter().for_each(term::warn);
     }
     let ui = Arc::new(TermUi(Arc::new(TermLog::new())));
     let c = Compose { e: &e, p: &p, ui };
-    let known = |l: &[String]| l.iter().find(|n| !p.services.contains_key(*n)).map_or(Ok(()), |n| Err(Error::NotFound(format!("no such service: {n}"))));
-    let all = |l: &[String]| -> Result<Vec<Container>> { Ok(kanguro_compose::containers(&e, &p.name, false)?.into_iter().filter(|x| l.is_empty() || l.contains(&x.config.labels[L_SERVICE])).collect()) };
+    let known = |l: &[String]| {
+        l.iter().find(|n| !p.services.contains_key(*n)).map_or(Ok(()), |n| Err(Error::NotFound(format!("no such service: {n}"))))
+    };
+    let all = |l: &[String]| -> Result<Vec<Container>> {
+        Ok(kanguro_compose::containers(&e, &p.name, false)?
+            .into_iter()
+            .filter(|x| l.is_empty() || l.contains(&x.config.labels[L_SERVICE]))
+            .collect())
+    };
     match a.cmd {
-        Cmd::Up { detach, build, no_build, force_recreate, no_recreate, no_deps, no_start, remove_orphans, pull, scale, timeout, wait, abort_on_container_exit, exit_code_from, services } => {
+        Cmd::Up {
+            detach,
+            build,
+            no_build,
+            force_recreate,
+            no_recreate,
+            no_deps,
+            no_start,
+            remove_orphans,
+            pull,
+            scale,
+            timeout,
+            wait,
+            abort_on_container_exit,
+            exit_code_from,
+            services,
+        } => {
             let mut sc = BTreeMap::new();
             for s in &scale {
-                let (n, k) = s.split_once('=').and_then(|(a, b)| Some((a.to_string(), b.parse().ok()?))).ok_or_else(|| Error::Invalid(format!("invalid --scale {s:?}: use service=number")))?;
+                let (n, k) = s
+                    .split_once('=')
+                    .and_then(|(a, b)| Some((a.to_string(), b.parse().ok()?)))
+                    .ok_or_else(|| Error::Invalid(format!("invalid --scale {s:?}: use service=number")))?;
                 known(std::slice::from_ref(&n))?;
                 sc.insert(n, k);
             }
-            let o = UpOptions { targets: services.clone(), build, no_build, force_recreate, no_recreate, no_deps, no_start, remove_orphans, pull, scale: sc, timeout, wait };
+            let o = UpOptions {
+                targets: services.clone(),
+                build,
+                no_build,
+                force_recreate,
+                no_recreate,
+                no_deps,
+                no_start,
+                remove_orphans,
+                pull,
+                scale: sc,
+                timeout,
+                wait,
+            };
             c.up(&o)?;
             if detach || no_start || wait {
                 return Ok(0);
@@ -377,9 +433,15 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
                 let mut code = 0;
                 loop {
                     std::thread::sleep(std::time::Duration::from_millis(150));
-                    let up: Vec<bool> = list.iter().map(|c| matches!(e.state(&c.id).status, Status::Running | Status::Paused | Status::Restarting)).collect();
+                    let up: Vec<bool> = list
+                        .iter()
+                        .map(|c| matches!(e.state(&c.id).status, Status::Running | Status::Paused | Status::Restarting))
+                        .collect();
                     let first_down = up.iter().position(|u| !u);
-                    if sig.load(Ordering::Acquire) || up.iter().all(|u| !u) || ((abort_on_container_exit || exit_code_from.is_some()) && first_down.is_some()) {
+                    if sig.load(Ordering::Acquire)
+                        || up.iter().all(|u| !u)
+                        || ((abort_on_container_exit || exit_code_from.is_some()) && first_down.is_some())
+                    {
                         if let Some(i) = first_down {
                             code = e.state(&list[i].id).exit_code;
                         }
@@ -408,7 +470,11 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
         }
         Cmd::Ps { all: every, quiet, services, format, names } => {
             known(&names)?;
-            let l: Vec<_> = all(&names)?.into_iter().map(|x| (e.state(&x.id), x)).filter(|(s, _)| every || s.status.is_up() || s.status == Status::Restarting).collect();
+            let l: Vec<_> = all(&names)?
+                .into_iter()
+                .map(|x| (e.state(&x.id), x))
+                .filter(|(s, _)| every || s.status.is_up() || s.status == Status::Restarting)
+                .collect();
             if services {
                 let mut n: Vec<_> = l.iter().map(|(_, x)| x.config.labels[L_SERVICE].clone()).collect();
                 n.dedup();
@@ -419,30 +485,78 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
                 l.iter().for_each(|(_, x)| println!("{}", x.id));
                 return Ok(0);
             }
-            let ports = |s: &kanguro_runtime::State| s.ports.iter().map(|p| format!("{}:{}->{}/{}", p.host_ip.map(|i| i.to_string()).unwrap_or_else(|| "0.0.0.0".into()), p.host_port, p.container_port, p.proto.as_str())).collect::<Vec<_>>().join(", ");
+            let ports = |s: &kanguro_runtime::State| {
+                s.ports
+                    .iter()
+                    .map(|p| {
+                        format!(
+                            "{}:{}->{}/{}",
+                            p.host_ip.map(|i| i.to_string()).unwrap_or_else(|| "0.0.0.0".into()),
+                            p.host_port,
+                            p.container_port,
+                            p.proto.as_str()
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
             let rows = l.iter().map(|(s, x)| json!({"ID": x.short_id(), "Name": x.name, "Service": x.config.labels[L_SERVICE], "Project": p.name, "Image": x.config.image, "Command": x.argv().join(" "), "State": s.status, "Status": status_text(s), "Health": s.health.as_ref().map(|h| h.status.clone()).unwrap_or_default(), "ExitCode": s.exit_code, "Ports": ports(s)}));
             if term::json() || format.is_some() {
                 return containers::formatted(format.as_deref().unwrap_or("json"), rows);
             }
-            term::table(&["NAME", "IMAGE", "SERVICE", "STATUS", "PORTS"], &l.iter().map(|(s, x)| vec![term::bold(&x.name), x.config.image.clone(), x.config.labels[L_SERVICE].clone(), if s.status.is_up() { term::green(&status_text(s)) } else { term::red(&status_text(s)) }, ports(s)]).collect::<Vec<_>>());
+            term::table(
+                &["NAME", "IMAGE", "SERVICE", "STATUS", "PORTS"],
+                &l.iter()
+                    .map(|(s, x)| {
+                        vec![
+                            term::bold(&x.name),
+                            x.config.image.clone(),
+                            x.config.labels[L_SERVICE].clone(),
+                            if s.status.is_up() { term::green(&status_text(s)) } else { term::red(&status_text(s)) },
+                            ports(s),
+                        ]
+                    })
+                    .collect::<Vec<_>>(),
+            );
             Ok(0)
         }
         Cmd::Logs { follow: f, tail, timestamps, no_log_prefix, services } => {
             known(&services)?;
-            let tail = if tail == "all" { None } else { Some(tail.parse().map_err(|_| Error::Invalid(format!("invalid --tail {tail:?}")))?) };
-            follow(&e, &all(&services)?, &ReadOpts { follow: f, tail, timestamps, ..Default::default() }, !no_log_prefix, Arc::new(AtomicBool::new(false)));
+            let tail =
+                if tail == "all" { None } else { Some(tail.parse().map_err(|_| Error::Invalid(format!("invalid --tail {tail:?}")))?) };
+            follow(
+                &e,
+                &all(&services)?,
+                &ReadOpts { follow: f, tail, timestamps, ..Default::default() },
+                !no_log_prefix,
+                Arc::new(AtomicBool::new(false)),
+            );
             Ok(0)
         }
         Cmd::Exec { no_tty, detach, env, user, workdir, privileged, index, service, command } => {
             known(std::slice::from_ref(&service))?;
-            let x = all(std::slice::from_ref(&service))?.into_iter().find(|x| number(x) == index).ok_or_else(|| Error::Conflict(format!("service {service:?} is not running")))?;
+            let x = all(std::slice::from_ref(&service))?
+                .into_iter()
+                .find(|x| number(x) == index)
+                .ok_or_else(|| Error::Conflict(format!("service {service:?} is not running")))?;
             let tty = !no_tty && std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-            let r = ExecReq { argv: command, env: crate::runargs::env_list(&[], &env)?, user: user.unwrap_or_default(), cwd: workdir.unwrap_or_default(), tty, stdin: !detach, privileged, ..Default::default() };
+            let r = ExecReq {
+                argv: command,
+                env: crate::runargs::env_list(&[], &env)?,
+                user: user.unwrap_or_default(),
+                cwd: workdir.unwrap_or_default(),
+                tty,
+                stdin: !detach,
+                privileged,
+                ..Default::default()
+            };
             attach::exec(&e, &x.id, r, detach)
         }
         Cmd::Run { rm, detach, no_tty, env, user, entrypoint, volume, service_ports, service, command } => {
             let tty = !no_tty && !detach && std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-            let ports = kanguro_compose::service::ports(p.services.get(&service).ok_or_else(|| Error::NotFound(format!("no such service: {service}")))?)?;
+            let ports = kanguro_compose::service::ports(
+                p.services.get(&service).ok_or_else(|| Error::NotFound(format!("no such service: {service}")))?,
+            )?;
             let id = c.oneoff(&service, |b| {
                 b.config.tty = tty;
                 b.config.open_stdin = !detach;
@@ -466,7 +580,15 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
                 b.host_config.auto_remove = rm;
                 if service_ports {
                     for m in &ports {
-                        b.host_config.port_bindings.entry(format!("{}/{}", m.container_port, m.proto.as_str())).or_insert_with(|| Some(vec![])).get_or_insert_default().push(kanguro_runtime::PortBinding { host_ip: m.host_ip.map(|i| i.to_string()).unwrap_or_default(), host_port: m.host_port.to_string() });
+                        b.host_config
+                            .port_bindings
+                            .entry(format!("{}/{}", m.container_port, m.proto.as_str()))
+                            .or_insert_with(|| Some(vec![]))
+                            .get_or_insert_default()
+                            .push(kanguro_runtime::PortBinding {
+                                host_ip: m.host_ip.map(|i| i.to_string()).unwrap_or_default(),
+                                host_port: m.host_port.to_string(),
+                            });
                     }
                 }
             })?;
@@ -525,7 +647,9 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
                 c.stop(&services, None)?;
             }
             let l: Vec<_> = all(&services)?.into_iter().filter(|x| !e.state(&x.id).status.is_up()).collect();
-            if l.is_empty() || (!force && !term::confirm(&tr!("Remove {}?", l.iter().map(|x| x.name.clone()).collect::<Vec<_>>().join(", ")))) {
+            if l.is_empty()
+                || (!force && !term::confirm(&tr!("Remove {}?", l.iter().map(|x| x.name.clone()).collect::<Vec<_>>().join(", "))))
+            {
                 return Ok(0);
             }
             for x in l {
@@ -549,7 +673,17 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
             Ok(0)
         }
         Cmd::Images => {
-            let rows: Vec<Vec<String>> = all(&[])?.iter().map(|x| vec![x.name.clone(), x.config.image.clone(), x.image_id.as_ref().map(|i| i.short().to_string()).unwrap_or_default(), x.image_id.as_ref().and_then(|i| e.store.image(i).ok()).map(|i| term::size(i.size)).unwrap_or_default()]).collect();
+            let rows: Vec<Vec<String>> = all(&[])?
+                .iter()
+                .map(|x| {
+                    vec![
+                        x.name.clone(),
+                        x.config.image.clone(),
+                        x.image_id.as_ref().map(|i| i.short().to_string()).unwrap_or_default(),
+                        x.image_id.as_ref().and_then(|i| e.store.image(i).ok()).map(|i| term::size(i.size)).unwrap_or_default(),
+                    ]
+                })
+                .collect();
             term::table(&["CONTAINER", "IMAGE", "IMAGE ID", "SIZE"], &rows);
             Ok(0)
         }
@@ -573,7 +707,11 @@ pub fn run(a: ComposeArgs) -> Result<i32> {
                 p.disabled.iter().for_each(|s| println!("{s}"));
             } else if !quiet {
                 let v = p.to_value();
-                if format == "json" || term::json() { println!("{}", serde_json::to_string_pretty(&v)?) } else { print!("{}", serde_yaml_ng::to_string(&v).map_err(Error::other)?) }
+                if format == "json" || term::json() {
+                    println!("{}", serde_json::to_string_pretty(&v)?)
+                } else {
+                    print!("{}", serde_yaml_ng::to_string(&v).map_err(Error::other)?)
+                }
             }
             Ok(0)
         }

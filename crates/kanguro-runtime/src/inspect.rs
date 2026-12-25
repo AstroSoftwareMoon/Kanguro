@@ -178,8 +178,16 @@ impl Engine {
         });
         // The default network is also described at the top level for old clients.
         let main = &settings["Networks"]["bridge"].clone();
-        for k in ["EndpointID", "Gateway", "GlobalIPv6Address", "GlobalIPv6PrefixLen", "IPAddress", "IPPrefixLen", "IPv6Gateway", "MacAddress"] {
-            settings[k] = if main.is_object() { main[k].clone() } else if k.ends_with("Len") { json!(0) } else { json!("") };
+        for k in
+            ["EndpointID", "Gateway", "GlobalIPv6Address", "GlobalIPv6PrefixLen", "IPAddress", "IPPrefixLen", "IPv6Gateway", "MacAddress"]
+        {
+            settings[k] = if main.is_object() {
+                main[k].clone()
+            } else if k.ends_with("Len") {
+                json!(0)
+            } else {
+                json!("")
+            };
         }
         let mut cfg = serde_json::to_value(&c.config)?;
         cfg["Volumes"] = if c.config.volumes.is_empty() { Value::Null } else { json!(c.config.volumes) };
@@ -288,7 +296,15 @@ mod tests {
     use super::*;
     #[test]
     fn durations_read_like_docker() {
-        for (s, t) in [(0, "Less than a second"), (45, "45 seconds"), (60, "About a minute"), (3600, "About an hour"), (7200, "2 hours"), (86_400 * 3, "3 days"), (86_400 * 20, "2 weeks")] {
+        for (s, t) in [
+            (0, "Less than a second"),
+            (45, "45 seconds"),
+            (60, "About a minute"),
+            (3600, "About an hour"),
+            (7200, "2 hours"),
+            (86_400 * 3, "3 days"),
+            (86_400 * 20, "2 weeks"),
+        ] {
             assert_eq!(human_duration(s), t);
         }
     }
@@ -298,7 +314,8 @@ mod tests {
 pub fn image(e: &Engine, name: &str) -> Result<Value> {
     let i = e.store.resolve(name)?;
     let c = e.store.config(&i.id)?;
-    let digests: Vec<String> = i.repo_digests.iter().map(|d| kanguro_image::Reference::parse(d).map(|r| r.familiar()).unwrap_or_else(|_| d.clone())).collect();
+    let digests: Vec<String> =
+        i.repo_digests.iter().map(|d| kanguro_image::Reference::parse(d).map(|r| r.familiar()).unwrap_or_else(|_| d.clone())).collect();
     let mut cfg = serde_json::to_value(&c.config)?;
     if c.config.volumes.is_empty() {
         cfg["Volumes"] = Value::Null;
@@ -358,7 +375,13 @@ pub fn info(e: &Engine) -> Result<Value> {
     let n = |f: &dyn Fn(Status) -> bool| st.iter().filter(|s| f(**s)).count();
     let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
     let osv = |k: &str| os.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim_matches('"').to_string()).unwrap_or_default();
-    let mem = std::fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.trim().trim_end_matches(" kB").parse::<u64>().ok()).unwrap_or(0) * 1024;
+    let mem = std::fs::read_to_string("/proc/meminfo")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| l.strip_prefix("MemTotal:"))
+        .and_then(|v| v.trim().trim_end_matches(" kB").parse::<u64>().ok())
+        .unwrap_or(0)
+        * 1024;
     let v2 = crate::cgroup::is_v2();
     let mut sec = vec!["name=seccomp,profile=builtin".to_string()];
     if crate::security::apparmor_enabled() {
@@ -435,12 +458,19 @@ pub fn image_summary(e: &Engine, i: &kanguro_image::Image, containers: &[Contain
 /// `GET /system/df`.
 pub fn disk_usage(e: &Engine) -> Result<Value> {
     let cs = e.containers()?;
-    let layers: u64 = std::fs::read_dir(e.paths.root.join("layers"))?.flatten().filter_map(|d| kanguro_image::Digest::from_hex(&d.file_name().to_string_lossy()).ok()).filter_map(|d| e.store.layer_meta(&d).ok()).map(|m| m.size).sum();
-    let blobs: u64 = std::fs::read_dir(e.paths.root.join("blobs/sha256"))?.flatten().filter_map(|b| b.metadata().ok()).map(|m| m.len()).sum();
+    let layers: u64 = std::fs::read_dir(e.paths.root.join("layers"))?
+        .flatten()
+        .filter_map(|d| kanguro_image::Digest::from_hex(&d.file_name().to_string_lossy()).ok())
+        .filter_map(|d| e.store.layer_meta(&d).ok())
+        .map(|m| m.size)
+        .sum();
+    let blobs: u64 =
+        std::fs::read_dir(e.paths.root.join("blobs/sha256"))?.flatten().filter_map(|b| b.metadata().ok()).map(|m| m.len()).sum();
     let mut vols = Vec::new();
     for v in e.volumes.list()? {
         let mut j = serde_json::to_value(&v)?;
-        j["UsageData"] = json!({"Size": kanguro_image::fsutil::dir_size(&e.volumes.data(&v.name)), "RefCount": e.volume_users(&v.name).len()});
+        j["UsageData"] =
+            json!({"Size": kanguro_image::fsutil::dir_size(&e.volumes.data(&v.name)), "RefCount": e.volume_users(&v.name).len()});
         vols.push(j);
     }
     Ok(json!({
@@ -482,13 +512,20 @@ pub fn matches(e: &Engine, c: &Container, s: &State, filters: &[(String, String)
             }),
             "ancestor" => {
                 let own = kanguro_image::Reference::parse(&c.config.image).ok();
-                any(&|v| c.config.image == v || c.image_id.as_ref().is_some_and(|i| v.len() >= 6 && i.hex().starts_with(v.trim_start_matches("sha256:"))) || (own.is_some() && kanguro_image::Reference::parse(v).ok() == own))
+                any(&|v| {
+                    c.config.image == v
+                        || c.image_id.as_ref().is_some_and(|i| v.len() >= 6 && i.hex().starts_with(v.trim_start_matches("sha256:")))
+                        || (own.is_some() && kanguro_image::Reference::parse(v).ok() == own)
+                })
             }
-            "network" => any(&|v| c.networks.contains_key(v) || c.net_mode() == v || e.nets.get(v).is_ok_and(|n| c.networks.contains_key(&n.name))),
+            "network" => {
+                any(&|v| c.networks.contains_key(v) || c.net_mode() == v || e.nets.get(v).is_ok_and(|n| c.networks.contains_key(&n.name)))
+            }
             "volume" => any(&|v| c.mounts.iter().any(|m| m.name == v || m.source == v || m.destination == v)),
             "publish" | "expose" => any(&|v| {
                 let p = v.split('/').next().unwrap_or(v);
-                s.ports.iter().any(|x| x.host_port.to_string() == p) || c.config.exposed_ports.keys().any(|k| k.split('/').next() == Some(p))
+                s.ports.iter().any(|x| x.host_port.to_string() == p)
+                    || c.config.exposed_ports.keys().any(|k| k.split('/').next() == Some(p))
             }),
             _ => true,
         }

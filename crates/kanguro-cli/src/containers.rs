@@ -273,7 +273,18 @@ pub struct LimitArgs {
 }
 impl LimitArgs {
     pub fn is_empty(&self) -> bool {
-        self.memory.is_none() && self.memory_reservation.is_none() && self.memory_swap.is_none() && self.cpus.is_none() && self.cpu_shares.is_none() && self.cpu_period.is_none() && self.cpu_quota.is_none() && self.cpuset_cpus.is_none() && self.cpuset_mems.is_none() && self.pids_limit.is_none() && self.blkio_weight.is_none() && self.restart.is_none()
+        self.memory.is_none()
+            && self.memory_reservation.is_none()
+            && self.memory_swap.is_none()
+            && self.cpus.is_none()
+            && self.cpu_shares.is_none()
+            && self.cpu_period.is_none()
+            && self.cpu_quota.is_none()
+            && self.cpuset_cpus.is_none()
+            && self.cpuset_mems.is_none()
+            && self.pids_limit.is_none()
+            && self.blkio_weight.is_none()
+            && self.restart.is_none()
     }
     pub fn apply(&self, e: &Engine, names: &[String]) -> Result<i32> {
         let sz = |s: &Option<String>| s.as_deref().map(parse_size).transpose().map(|v| v.unwrap_or(0));
@@ -314,14 +325,28 @@ pub fn each(names: &[String], mut f: impl FnMut(&str) -> Result<()>) -> Result<i
 
 pub use kanguro_runtime::inspect::matches;
 pub fn parse_filters(l: &[String]) -> Result<Vec<(String, String)>> {
-    l.iter().map(|f| f.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).ok_or_else(|| Error::Invalid(format!("invalid filter {f:?}: use name=value")))).collect()
+    l.iter()
+        .map(|f| {
+            f.split_once('=')
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .ok_or_else(|| Error::Invalid(format!("invalid filter {f:?}: use name=value")))
+        })
+        .collect()
 }
 
 fn ports_text(s: &State) -> String {
     let mut v: Vec<String> = s
         .ports
         .iter()
-        .map(|p| format!("{}:{}->{}/{}", p.host_ip.map(|i| if i.is_ipv6() { format!("[{i}]") } else { i.to_string() }).unwrap_or_else(|| "0.0.0.0".into()), p.host_port, p.container_port, p.proto.as_str()))
+        .map(|p| {
+            format!(
+                "{}:{}->{}/{}",
+                p.host_ip.map(|i| if i.is_ipv6() { format!("[{i}]") } else { i.to_string() }).unwrap_or_else(|| "0.0.0.0".into()),
+                p.host_port,
+                p.container_port,
+                p.proto.as_str()
+            )
+        })
         .collect();
     v.sort();
     v.join(", ")
@@ -354,11 +379,22 @@ fn when(s: &Option<String>) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
 pub fn run(c: Cmd) -> Result<i32> {
     let e = open()?;
     match c {
-        Cmd::Ps { all, quiet, filter, format, no_trunc, last, latest, size } => ps(&e, all || latest || last.is_some(), quiet, &filter, format, no_trunc, if latest { Some(1) } else { last }, size),
+        Cmd::Ps { all, quiet, filter, format, no_trunc, last, latest, size } => {
+            ps(&e, all || latest || last.is_some(), quiet, &filter, format, no_trunc, if latest { Some(1) } else { last }, size)
+        }
         Cmd::Start { attach: a, interactive, containers } => {
             if a || interactive {
                 let c = e.find(&containers[0])?;
-                return attach::foreground(&e, &c.id, c.config.tty, interactive && c.config.open_stdin, None, true, true, c.host_config.auto_remove);
+                return attach::foreground(
+                    &e,
+                    &c.id,
+                    c.config.tty,
+                    interactive && c.config.open_stdin,
+                    None,
+                    true,
+                    true,
+                    c.host_config.auto_remove,
+                );
             }
             each(&containers, |n| {
                 match e.start(n) {
@@ -413,15 +449,31 @@ pub fn run(c: Cmd) -> Result<i32> {
             if c.log_driver() == "none" {
                 return Err(Error::Unsupported("configured logging driver does not support reading".into()));
             }
-            let tail = if tail == "all" { None } else { Some(tail.parse().map_err(|_| Error::Invalid(format!("invalid --tail {tail:?}")))?) };
+            let tail =
+                if tail == "all" { None } else { Some(tail.parse().map_err(|_| Error::Invalid(format!("invalid --tail {tail:?}")))?) };
             let o = ReadOpts { follow, timestamps, tail, since: when(&since)?, until: when(&until)?, ..Default::default() };
             let (mut so, mut se) = (std::io::stdout().lock(), std::io::stderr());
-            kanguro_runtime::logs::read(&e.log_path(&c), &o, || e.state(&c.id).status.is_up() || e.raw_state(&c.id).status == Status::Restarting, |err, b| if err { se.write_all(b) } else { so.write_all(b).and_then(|()| so.flush()) })?;
+            kanguro_runtime::logs::read(
+                &e.log_path(&c),
+                &o,
+                || e.state(&c.id).status.is_up() || e.raw_state(&c.id).status == Status::Restarting,
+                |err, b| if err { se.write_all(b) } else { so.write_all(b).and_then(|()| so.flush()) },
+            )?;
             Ok(0)
         }
         Cmd::Exec { interactive, tty, detach, env, env_file, user, workdir, privileged, detach_keys, container, command } => {
             let env = crate::runargs::env_list(&env_file, &env)?;
-            let r = ExecReq { argv: command, env, user: user.unwrap_or_default(), cwd: workdir.unwrap_or_default(), tty, privileged, stdin: interactive, detach_keys, ..Default::default() };
+            let r = ExecReq {
+                argv: command,
+                env,
+                user: user.unwrap_or_default(),
+                cwd: workdir.unwrap_or_default(),
+                tty,
+                privileged,
+                stdin: interactive,
+                detach_keys,
+                ..Default::default()
+            };
             attach::exec(&e, &container, r, detach)
         }
         Cmd::Attach { detach_keys, no_stdin, sig_proxy, container } => attach::attach(&e, &container, detach_keys, no_stdin, sig_proxy),
@@ -495,7 +547,9 @@ pub fn run(c: Cmd) -> Result<i32> {
         Cmd::Export { output, container } => {
             match output {
                 Some(f) => e.export(&container, std::io::BufWriter::new(std::fs::File::create(f)?))?,
-                None if std::io::stdout().is_terminal() => return Err(Error::Invalid("cowardly refusing to save to a terminal. Use the -o flag or redirect".into())),
+                None if std::io::stdout().is_terminal() => {
+                    return Err(Error::Invalid("cowardly refusing to save to a terminal. Use the -o flag or redirect".into()));
+                }
                 None => e.export(&container, std::io::BufWriter::new(std::io::stdout().lock()))?,
             }
             Ok(0)
@@ -505,10 +559,25 @@ pub fn run(c: Cmd) -> Result<i32> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn ps(e: &Engine, all: bool, quiet: bool, filter: &[String], format: Option<String>, no_trunc: bool, last: Option<usize>, size: bool) -> Result<i32> {
+fn ps(
+    e: &Engine,
+    all: bool,
+    quiet: bool,
+    filter: &[String],
+    format: Option<String>,
+    no_trunc: bool,
+    last: Option<usize>,
+    size: bool,
+) -> Result<i32> {
     let f = parse_filters(filter)?;
     let all = all || f.iter().any(|(k, _)| k == "status" || k == "exited");
-    let mut v: Vec<(Container, State)> = e.containers()?.into_iter().map(|c| (e.state(&c.id), c)).map(|(s, c)| (c, s)).filter(|(c, s)| (all || s.status.is_up() || s.status == Status::Restarting) && matches(e, c, s, &f)).collect();
+    let mut v: Vec<(Container, State)> = e
+        .containers()?
+        .into_iter()
+        .map(|c| (e.state(&c.id), c))
+        .map(|(s, c)| (c, s))
+        .filter(|(c, s)| (all || s.status.is_up() || s.status == Status::Restarting) && matches(e, c, s, &f))
+        .collect();
     if let Some(n) = last {
         v.truncate(n);
     }
@@ -547,7 +616,8 @@ fn ps(e: &Engine, all: bool, quiet: bool, filter: &[String], format: Option<Stri
         .map(|(c, s)| {
             let r = row(c, s);
             let g = |k: &str| r[k].as_str().unwrap_or_default().to_string();
-            let mut l = vec![g("ID"), g("Image"), g("Command"), g("RunningFor"), state_color(s, g("Status")), g("Ports"), term::bold(&g("Names"))];
+            let mut l =
+                vec![g("ID"), g("Image"), g("Command"), g("RunningFor"), state_color(s, g("Status")), g("Ports"), term::bold(&g("Names"))];
             if size {
                 l.push(g("Size"));
             }
@@ -565,7 +635,10 @@ pub fn formatted(f: &str, rows: impl Iterator<Item = Value>) -> Result<i32> {
         return Ok(0);
     }
     if let Some(t) = f.strip_prefix("table ") {
-        let head: Vec<String> = t.split("\\t").map(|c| c.trim().trim_start_matches("{{").trim_end_matches("}}").trim().trim_start_matches('.').to_uppercase()).collect();
+        let head: Vec<String> = t
+            .split("\\t")
+            .map(|c| c.trim().trim_start_matches("{{").trim_end_matches("}}").trim().trim_start_matches('.').to_uppercase())
+            .collect();
         let mut v = Vec::new();
         for r in rows {
             v.push(tmpl::render(t, &r).map_err(Error::Invalid)?.split('\t').map(str::to_string).collect::<Vec<_>>());
@@ -609,7 +682,8 @@ fn stats_cmd(e: &Engine, all: bool, once: bool, format: Option<String>, names: &
     let live = !once && !term::json() && std::io::stdout().is_terminal();
     let mut round = 0;
     loop {
-        let list: Vec<Container> = if names.is_empty() { e.containers()? } else { names.iter().map(|n| e.find(n)).collect::<Result<_>>()? };
+        let list: Vec<Container> =
+            if names.is_empty() { e.containers()? } else { names.iter().map(|n| e.find(n)).collect::<Result<_>>()? };
         let mut out = Vec::new();
         for c in &list {
             let s = e.state(&c.id);
@@ -645,7 +719,10 @@ fn stats_cmd(e: &Engine, all: bool, once: bool, format: Option<String>, names: &
                 formatted(f, rows.into_iter())?;
             } else {
                 let cols = ["ID", "Name", "CPUPerc", "MemUsage", "MemPerc", "NetIO", "BlockIO", "PIDs"];
-                term::table(&["CONTAINER ID", "NAME", "CPU %", "MEM USAGE / LIMIT", "MEM %", "NET I/O", "BLOCK I/O", "PIDS"], &rows.iter().map(|r| cols.iter().map(|k| r[*k].as_str().unwrap_or_default().to_string()).collect()).collect::<Vec<_>>());
+                term::table(
+                    &["CONTAINER ID", "NAME", "CPU %", "MEM USAGE / LIMIT", "MEM %", "NET I/O", "BLOCK I/O", "PIDS"],
+                    &rows.iter().map(|r| cols.iter().map(|k| r[*k].as_str().unwrap_or_default().to_string()).collect()).collect::<Vec<_>>(),
+                );
             }
             if once {
                 return Ok(0);
@@ -682,7 +759,12 @@ fn cp(e: &Engine, src: &str, dst: &str, archive: bool) -> Result<i32> {
                 let (rd, wr) = std::io::pipe()?;
                 let (e2, c2, p2) = (e.clone(), c.to_string(), p.to_string());
                 let t = std::thread::spawn(move || e2.copy_out(&c2, &p2, std::io::BufWriter::new(wr)));
-                let o = kanguro_image::layer::ExtractOpts { whiteouts: kanguro_image::layer::Whiteouts::Keep, chown: archive, allow_devices: false, owner: if archive { None } else { Some((nix::unistd::getuid().as_raw(), nix::unistd::getgid().as_raw())) } };
+                let o = kanguro_image::layer::ExtractOpts {
+                    whiteouts: kanguro_image::layer::Whiteouts::Keep,
+                    chown: archive,
+                    allow_devices: false,
+                    owner: if archive { None } else { Some((nix::unistd::getuid().as_raw(), nix::unistd::getgid().as_raw())) },
+                };
                 let x = kanguro_image::layer::extract(rd, &tmp, &o);
                 t.join().map_err(|_| Error::Other("copy failed".into()))??;
                 x?;
@@ -714,7 +796,9 @@ fn cp(e: &Engine, src: &str, dst: &str, archive: bool) -> Result<i32> {
             let (dir, name) = match e.path_stat(c, &format!("{}/.", p.trim_end_matches('/'))) {
                 Ok(_) if src.ends_with("/.") => (p.to_string(), std::path::PathBuf::from("")),
                 Ok(_) => (p.to_string(), base.file_name().map(Into::into).unwrap_or_default()),
-                Err(_) if p.ends_with('/') && !base.is_dir() => return Err(Error::NotFound(format!("destination directory {p} does not exist in the container"))),
+                Err(_) if p.ends_with('/') && !base.is_dir() => {
+                    return Err(Error::NotFound(format!("destination directory {p} does not exist in the container")));
+                }
                 Err(_) => {
                     let q = kanguro_image::fsutil::clean_abs(p);
                     (q.parent().unwrap_or(Path::new("/")).display().to_string(), q.file_name().map(Into::into).unwrap_or_default())
@@ -743,7 +827,13 @@ fn move_over(a: &Path, b: &Path) -> Result<()> {
     std::fs::rename(a, b).map_err(|e| Error::Other(format!("{}: {e}", b.display())))
 }
 
-fn events(e: &Engine, filter: &[String], since: Option<chrono::DateTime<chrono::Utc>>, until: Option<chrono::DateTime<chrono::Utc>>, format: Option<String>) -> Result<i32> {
+fn events(
+    e: &Engine,
+    filter: &[String],
+    since: Option<chrono::DateTime<chrono::Utc>>,
+    until: Option<chrono::DateTime<chrono::Utc>>,
+    format: Option<String>,
+) -> Result<i32> {
     let f = parse_filters(filter)?;
     let mut t = kanguro_runtime::events::Tail::new(&e.paths, since.is_some());
     loop {
@@ -761,8 +851,21 @@ fn events(e: &Engine, filter: &[String], since: Option<chrono::DateTime<chrono::
                 None if term::json() => println!("{v}"),
                 None => {
                     let ts = chrono::DateTime::from_timestamp_nanos(at).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-                    let a: Vec<String> = v["Actor"]["Attributes"].as_object().into_iter().flatten().filter(|(k, _)| !k.contains('.')).map(|(k, x)| format!("{k}={}", x.as_str().unwrap_or(""))).collect();
-                    println!("{} {} {} {} ({})", term::dim(&ts), v["Type"].as_str().unwrap_or(""), term::bold(v["Action"].as_str().unwrap_or("")), &v["Actor"]["ID"].as_str().unwrap_or("").chars().take(12).collect::<String>(), a.join(", "));
+                    let a: Vec<String> = v["Actor"]["Attributes"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .filter(|(k, _)| !k.contains('.'))
+                        .map(|(k, x)| format!("{k}={}", x.as_str().unwrap_or("")))
+                        .collect();
+                    println!(
+                        "{} {} {} {} ({})",
+                        term::dim(&ts),
+                        v["Type"].as_str().unwrap_or(""),
+                        term::bold(v["Action"].as_str().unwrap_or("")),
+                        &v["Actor"]["ID"].as_str().unwrap_or("").chars().take(12).collect::<String>(),
+                        a.join(", ")
+                    );
                 }
             }
         }

@@ -185,7 +185,9 @@ fn expr(e: &str, dot: &Value, root: &Value) -> Result<Value, String> {
             },
             "println" => format!("{}\n", a.iter().map(show).collect::<Vec<_>>().join(" ")).into(),
             "print" => a.iter().map(show).collect::<String>().into(),
-            "join" => a.first().and_then(|x| x.as_array()).map(|x| x.iter().map(show).collect::<Vec<_>>().join(&s(1))).unwrap_or_default().into(),
+            "join" => {
+                a.first().and_then(|x| x.as_array()).map(|x| x.iter().map(show).collect::<Vec<_>>().join(&s(1))).unwrap_or_default().into()
+            }
             "index" => a[1..].iter().fold(a.first().cloned().unwrap_or_default(), |v, k| match k {
                 Value::Number(n) => v.get(n.as_u64().unwrap_or(0) as usize).cloned().unwrap_or_default(),
                 k => v.get(show(k)).cloned().unwrap_or_default(),

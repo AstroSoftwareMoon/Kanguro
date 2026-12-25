@@ -61,7 +61,9 @@ impl Volumes {
             name.to_string()
         };
         if !matches!(driver, "" | "local") {
-            return Err(Error::NotFound(format!("volume driver {driver:?} is not available: Kanguro only has \"local\" (which also mounts NFS and CIFS with type/o/device options)")));
+            return Err(Error::NotFound(format!(
+                "volume driver {driver:?} is not available: Kanguro only has \"local\" (which also mounts NFS and CIFS with type/o/device options)"
+            )));
         }
         if let Some(k) = options.keys().find(|k| !matches!(k.as_str(), "type" | "o" | "device" | "size")) {
             return Err(Error::Invalid(format!("create {name}: invalid option: {k:?}")));
@@ -118,8 +120,17 @@ impl Volumes {
     }
 }
 fn check_name(n: &str) -> Result<()> {
-    let ok = n.len() >= 2 && n.len() < 256 && n.as_bytes()[0].is_ascii_alphanumeric() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
-    if ok { Ok(()) } else { Err(Error::Invalid(format!("{n:?} is not a valid volume name: use letters, digits, '_', '.' and '-' (at least 2 characters). For a folder use an absolute path"))) }
+    let ok = n.len() >= 2
+        && n.len() < 256
+        && n.as_bytes()[0].is_ascii_alphanumeric()
+        && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::Invalid(format!(
+            "{n:?} is not a valid volume name: use letters, digits, '_', '.' and '-' (at least 2 characters). For a folder use an absolute path"
+        )))
+    }
 }
 
 fn target(p: &str) -> Result<String> {
@@ -161,7 +172,9 @@ pub fn parse_bind(s: &str) -> Result<(MountPoint, bool)> {
         }
     } else {
         if src.starts_with('.') || src.contains('/') {
-            return Err(Error::Invalid(format!("{src:?} includes invalid characters for a local volume name. If you intended to pass a host directory, use absolute path")));
+            return Err(Error::Invalid(format!(
+                "{src:?} includes invalid characters for a local volume name. If you intended to pass a host directory, use absolute path"
+            )));
         }
         m.typ = "volume".into();
         m.name = src.into();
@@ -215,7 +228,13 @@ pub fn resolve(vols: &Volumes, body: &CreateBody, image_volumes: &[String], othe
         let d = target(d)?;
         let tmpfs = h.tmpfs.as_ref().is_some_and(|t| t.keys().any(|k| clean_abs(k).display().to_string() == d));
         if !tmpfs {
-            by_dest.entry(d.clone()).or_insert(MountPoint { typ: "volume".into(), destination: d, driver: "local".into(), rw: true, ..Default::default() });
+            by_dest.entry(d.clone()).or_insert(MountPoint {
+                typ: "volume".into(),
+                destination: d,
+                driver: "local".into(),
+                rw: true,
+                ..Default::default()
+            });
         }
     }
     let mut copy_up = Vec::new();
@@ -239,7 +258,10 @@ fn from_mount(vols: &Volumes, m: &Mount) -> Result<(MountPoint, bool)> {
     match m.typ.as_str() {
         "bind" => {
             if !m.source.starts_with('/') {
-                return Err(Error::Invalid(format!("invalid mount config for type \"bind\": invalid mount path: {:?} mount path must be absolute", m.source)));
+                return Err(Error::Invalid(format!(
+                    "invalid mount config for type \"bind\": invalid mount path: {:?} mount path must be absolute",
+                    m.source
+                )));
             }
             p.source = clean_abs(&m.source).display().to_string();
             p.propagation = get(&m.bind_options, "Propagation").as_str().filter(|s| !s.is_empty()).unwrap_or("rprivate").into();
@@ -250,7 +272,10 @@ fn from_mount(vols: &Volumes, m: &Mount) -> Result<(MountPoint, bool)> {
                 if get(&m.bind_options, "CreateMountpoint") == true {
                     fs::create_dir_all(&p.source).ctx(&p.source)?;
                 } else {
-                    return Err(Error::Invalid(format!("invalid mount config for type \"bind\": bind source path does not exist: {}", p.source)));
+                    return Err(Error::Invalid(format!(
+                        "invalid mount config for type \"bind\": bind source path does not exist: {}",
+                        p.source
+                    )));
                 }
             }
         }
@@ -262,7 +287,12 @@ fn from_mount(vols: &Volumes, m: &Mount) -> Result<(MountPoint, bool)> {
             let map = |v: serde_json::Value| serde_json::from_value::<Option<StrMap>>(v).ok().flatten().unwrap_or_default();
             let drv = get(&m.volume_options, "DriverConfig");
             if !m.source.is_empty() {
-                vols.create(&m.source, drv["Name"].as_str().unwrap_or(""), map(drv["Options"].clone()), map(get(&m.volume_options, "Labels")))?;
+                vols.create(
+                    &m.source,
+                    drv["Name"].as_str().unwrap_or(""),
+                    map(drv["Options"].clone()),
+                    map(get(&m.volume_options, "Labels")),
+                )?;
             }
             p.name = m.source.clone();
             if let Some(s) = get(&m.volume_options, "Subpath").as_str().filter(|s| !s.is_empty()) {
@@ -315,7 +345,9 @@ pub fn parse_mount_flag(s: &str) -> Result<Mount> {
                 vol["Labels"][a] = json!(b);
             }
             "tmpfs-size" => tmp["SizeBytes"] = json!(crate::spec::parse_size(v)?),
-            "tmpfs-mode" => tmp["Mode"] = json!(u32::from_str_radix(v, 8).map_err(|_| Error::Invalid(format!("invalid tmpfs-mode {v:?}")))?),
+            "tmpfs-mode" => {
+                tmp["Mode"] = json!(u32::from_str_radix(v, 8).map_err(|_| Error::Invalid(format!("invalid tmpfs-mode {v:?}")))?)
+            }
             _ => return Err(Error::Invalid(format!("unexpected key {k:?} in --mount {s:?}"))),
         }
     }

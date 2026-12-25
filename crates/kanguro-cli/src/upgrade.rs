@@ -42,10 +42,17 @@ pub fn run(names: &[String], check: bool, patience: u64) -> Result<i32> {
     let list: Vec<Container> = e
         .containers()?
         .into_iter()
-        .filter(|c| names.is_empty() || names.iter().any(|n| *n == c.name || c.id.starts_with(n.as_str()) || c.config.labels.get("com.docker.compose.project") == Some(n)))
+        .filter(|c| {
+            names.is_empty()
+                || names
+                    .iter()
+                    .any(|n| *n == c.name || c.id.starts_with(n.as_str()) || c.config.labels.get("com.docker.compose.project") == Some(n))
+        })
         .filter(|c| c.config.labels.get("Service").is_none_or(|s| s != "Pterodactyl"))
         .collect();
-    if let Some(n) = names.iter().find(|n| !list.iter().any(|c| c.name == **n || c.id.starts_with(n.as_str()) || c.config.labels.get("com.docker.compose.project") == Some(*n))) {
+    if let Some(n) = names.iter().find(|n| {
+        !list.iter().any(|c| c.name == **n || c.id.starts_with(n.as_str()) || c.config.labels.get("com.docker.compose.project") == Some(*n))
+    }) {
         return Err(Error::NotFound(format!("No such container or project: {n}")));
     }
     let mut seen = std::collections::BTreeMap::new();
@@ -124,13 +131,24 @@ fn replace(e: &Engine, c: &Container, patience: u64) -> Result<()> {
     let before = if running { listening(st.pid) } else { Default::default() };
     let mut host = c.host_config.clone();
     // Volumes the image created are kept under the same name.
-    let have: Vec<String> = host.binds.iter().flatten().filter_map(|b| kanguro_compose::service::split_volume(b)).map(|v| v.1).chain(host.mounts.iter().flatten().map(|m| m.target.clone())).collect();
+    let have: Vec<String> = host
+        .binds
+        .iter()
+        .flatten()
+        .filter_map(|b| kanguro_compose::service::split_volume(b))
+        .map(|v| v.1)
+        .chain(host.mounts.iter().flatten().map(|m| m.target.clone()))
+        .collect();
     for m in c.mounts.iter().filter(|m| m.typ == "volume" && !have.contains(&m.destination)) {
         host.binds.get_or_insert_default().push(format!("{}:{}", m.name, m.destination));
     }
     let mut cfg = own_config(c, &old_cfg);
     cfg.volumes.clear();
-    let body = CreateBody { config: cfg, host_config: host, networking_config: NetworkingConfig { endpoints_config: c.networks.iter().map(|(k, v)| (k.clone(), Some(v.clone()))).collect() } };
+    let body = CreateBody {
+        config: cfg,
+        host_config: host,
+        networking_config: NetworkingConfig { endpoints_config: c.networks.iter().map(|(k, v)| (k.clone(), Some(v.clone()))).collect() },
+    };
     let spare = format!("{}_before_update", c.name);
     e.rename(&c.id, &spare)?;
     let mut new = None;

@@ -13,7 +13,11 @@ pub struct User {
 }
 
 fn read(root: &Path, file: &str) -> String {
-    resolve_in_root(root, Path::new(file)).ok().and_then(|p| std::fs::read(p).ok()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+    resolve_in_root(root, Path::new(file))
+        .ok()
+        .and_then(|p| std::fs::read(p).ok())
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default()
 }
 
 pub fn resolve(root: &Path, spec: &str, group_add: &[String]) -> Result<User> {
@@ -24,7 +28,11 @@ pub fn resolve(root: &Path, spec: &str, group_add: &[String]) -> Result<User> {
         None => (spec, None),
     };
     let u = if u.is_empty() { "0" } else { u };
-    let entry = passwd.lines().map(|l| l.split(':').collect::<Vec<_>>()).filter(|f| f.len() >= 6).find(|f| f[0] == u || (u.parse::<u32>().is_ok() && f[2] == u));
+    let entry = passwd
+        .lines()
+        .map(|l| l.split(':').collect::<Vec<_>>())
+        .filter(|f| f.len() >= 6)
+        .find(|f| f[0] == u || (u.parse::<u32>().is_ok() && f[2] == u));
     let (uid, mut gid, name, home) = match (&entry, u.parse::<u32>()) {
         (Some(f), _) => (
             f[2].parse().map_err(|_| Error::Other("damaged /etc/passwd in the image".into()))?,
@@ -40,14 +48,21 @@ pub fn resolve(root: &Path, spec: &str, group_add: &[String]) -> Result<User> {
         if let Ok(n) = g.parse() {
             return Ok(n);
         }
-        groups_file.iter().find(|f| f[0] == g).and_then(|f| f[2].parse().ok()).ok_or_else(|| Error::Invalid(format!("unable to find group {g}: no matching entries in group file")))
+        groups_file
+            .iter()
+            .find(|f| f[0] == g)
+            .and_then(|f| f[2].parse().ok())
+            .ok_or_else(|| Error::Invalid(format!("unable to find group {g}: no matching entries in group file")))
     };
     let mut groups = Vec::new();
     match g {
         Some(g) => gid = find_group(g)?,
-        None if !name.is_empty() => {
-            groups.extend(groups_file.iter().filter(|f| f.get(3).is_some_and(|m| m.split(',').any(|x| x == name))).filter_map(|f| f[2].parse::<u32>().ok()))
-        }
+        None if !name.is_empty() => groups.extend(
+            groups_file
+                .iter()
+                .filter(|f| f.get(3).is_some_and(|m| m.split(',').any(|x| x == name)))
+                .filter_map(|f| f[2].parse::<u32>().ok()),
+        ),
         None => {}
     }
     for g in group_add {

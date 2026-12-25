@@ -177,7 +177,15 @@ pub async fn logs(e: Engine, r: Req, id: &str) -> Result<Resp> {
         None | Some("" | "all") => None,
         Some(n) => n.parse::<i64>().ok().filter(|n| *n >= 0).map(|n| n as usize),
     };
-    let o = ReadOpts { stdout: r.flag("stdout"), stderr: r.flag("stderr"), follow: r.flag("follow"), timestamps: r.flag("timestamps"), tail, since: timestamp(r.q("since")), until: timestamp(r.q("until")) };
+    let o = ReadOpts {
+        stdout: r.flag("stdout"),
+        stderr: r.flag("stderr"),
+        follow: r.flag("follow"),
+        timestamps: r.flag("timestamps"),
+        tail,
+        since: timestamp(r.q("since")),
+        until: timestamp(r.q("until")),
+    };
     let (e2, id2) = (e.clone(), id.clone());
     let c = blocking(move || e2.find(&id2)).await?;
     if c.log_driver() == "none" {
@@ -314,7 +322,11 @@ pub async fn archive(e: Engine, r: Req, id: &str) -> Result<Resp> {
     let (e2, id2, p2) = (e.clone(), id.clone(), path.clone());
     let stat = blocking(move || e2.path_stat(&id2, &p2)).await?;
     let h = base64::engine::general_purpose::STANDARD.encode(stat.to_string());
-    let mut out = if r.method == hyper::Method::HEAD { resp(200, "application/json", full(Bytes::new())) } else { tar_stream(move |w| e.copy_out(&id, &path, w)).await? };
+    let mut out = if r.method == hyper::Method::HEAD {
+        resp(200, "application/json", full(Bytes::new()))
+    } else {
+        tar_stream(move |w| e.copy_out(&id, &path, w)).await?
+    };
     out.headers_mut().insert("x-docker-container-path-stat", h.parse().map_err(|_| Error::Other("bad header".into()))?);
     Ok(out)
 }
@@ -419,8 +431,13 @@ pub async fn exec_start(e: Engine, mut r: Req, id: &str) -> Result<Resp> {
     use http_body_util::BodyExt;
     let id = id.to_string();
     let upgrade = !r.header("upgrade").is_empty();
-    let body = http_body_util::Limited::new(r.inner.body_mut(), 1 << 20).collect().await.map_err(|e| Error::Invalid(e.to_string()))?.to_bytes();
-    let s: S = if body.is_empty() { S::default() } else { serde_json::from_slice(&body).map_err(|e| Error::Invalid(format!("invalid JSON: {e}")))? };
+    let body =
+        http_body_util::Limited::new(r.inner.body_mut(), 1 << 20).collect().await.map_err(|e| Error::Invalid(e.to_string()))?.to_bytes();
+    let s: S = if body.is_empty() {
+        S::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|e| Error::Invalid(format!("invalid JSON: {e}")))?
+    };
     let (e2, id2) = (e.clone(), id.clone());
     let x = blocking(move || e2.exec_get(&id2)).await?;
     if x.started {
@@ -461,7 +478,9 @@ pub async fn exec_resize(e: Engine, r: Req, id: &str) -> Result<Resp> {
     blocking(move || {
         for _ in 0..50 {
             match e.exec_resize(&id, h, w) {
-                Err(Error::NotFound(_)) if e.exec_get(&id).is_ok_and(|x| x.exit_code.is_none()) => std::thread::sleep(Duration::from_millis(20)),
+                Err(Error::NotFound(_)) if e.exec_get(&id).is_ok_and(|x| x.exit_code.is_none()) => {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
                 r => return r,
             }
         }

@@ -30,7 +30,11 @@ fn bridge_ports_dns_and_cleanup() {
         })
         .unwrap();
     assert!(matches!(
-        m.create(CreateNetwork { name: "x".into(), ipam: Ipam { config: vec![IpamConfig { subnet: "10.99.0.0/16".into(), ..Default::default() }], ..Default::default() }, ..Default::default() }),
+        m.create(CreateNetwork {
+            name: "x".into(),
+            ipam: Ipam { config: vec![IpamConfig { subnet: "10.99.0.0/16".into(), ..Default::default() }], ..Default::default() },
+            ..Default::default()
+        }),
         Err(kanguro_image::Error::Forbidden(_))
     ));
     let map = PortMapping::parse("0.0.0.0:0:8080", None).unwrap().remove(0);
@@ -81,7 +85,10 @@ fn bridge_ports_dns_and_cleanup() {
     // Hairpin: another container uses the host's address and published port.
     let seen = netns::run_in(&t.path().join("client"), move || {
         let mut s = String::new();
-        TcpStream::connect_timeout(&format!("10.99.77.1:{port}").parse().unwrap(), Duration::from_secs(3)).unwrap().read_to_string(&mut s).unwrap();
+        TcpStream::connect_timeout(&format!("10.99.77.1:{port}").parse().unwrap(), Duration::from_secs(3))
+            .unwrap()
+            .read_to_string(&mut s)
+            .unwrap();
         Ok(s)
     })
     .unwrap();

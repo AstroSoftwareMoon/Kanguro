@@ -62,12 +62,18 @@ pub fn parse_duration(s: &str) -> Result<i64> {
 
 /// Device entry plus its cgroup rule. Directories (`/dev/dri`) are expanded.
 pub fn device_nodes(host: &str, cont: &str, perm: &str) -> Result<Vec<(Value, Value)>> {
-    let m = fs::metadata(host).map_err(|e| Error::Invalid(format!("error gathering device information while adding custom device {host:?}: {e}. Check that the driver is loaded on the host")))?;
+    let m = fs::metadata(host).map_err(|e| {
+        Error::Invalid(format!(
+            "error gathering device information while adding custom device {host:?}: {e}. Check that the driver is loaded on the host"
+        ))
+    })?;
     if m.is_dir() {
         let mut v = Vec::new();
         for e in fs::read_dir(host)?.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            let t = fs::metadata(e.path()).map(|m| m.is_dir() || m.file_type().is_char_device() || m.file_type().is_block_device()).unwrap_or(false);
+            let t = fs::metadata(e.path())
+                .map(|m| m.is_dir() || m.file_type().is_char_device() || m.file_type().is_block_device())
+                .unwrap_or(false);
             if t && !e.file_type().is_ok_and(|t| t.is_symlink()) {
                 v.extend(device_nodes(&format!("{host}/{n}"), &format!("{cont}/{n}"), perm)?);
             }
@@ -100,7 +106,15 @@ fn default_device_rules() -> Vec<Value> {
         json!({"allow": false, "access": "rwm"}),
         json!({"allow": true, "type": "c", "access": "m"}),
         json!({"allow": true, "type": "b", "access": "m"}),
-        c(1, Some(3)), c(1, Some(5)), c(1, Some(7)), c(1, Some(8)), c(1, Some(9)), c(5, Some(0)), c(5, Some(1)), c(5, Some(2)), c(136, None),
+        c(1, Some(3)),
+        c(1, Some(5)),
+        c(1, Some(7)),
+        c(1, Some(8)),
+        c(1, Some(9)),
+        c(5, Some(0)),
+        c(5, Some(1)),
+        c(5, Some(2)),
+        c(136, None),
     ]
 }
 /// `c 10:200 rwm`
@@ -156,7 +170,8 @@ pub struct Input<'a> {
 }
 
 pub fn env(c: &Container, home: &str) -> Vec<String> {
-    let mut v = vec!["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string(), format!("HOSTNAME={}", c.config.hostname)];
+    let mut v =
+        vec!["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string(), format!("HOSTNAME={}", c.config.hostname)];
     if c.config.tty {
         v.push("TERM=xterm".into());
     }
@@ -182,8 +197,20 @@ pub fn build(i: &Input, warnings: &mut Vec<String>) -> Result<Value> {
     let m = |dst: &str, typ: &str, src: &str, o: &[&str]| json!({"destination": dst, "type": typ, "source": src, "options": o});
     let bind = |dst: &str, src: &str, o: &[&str]| json!({"destination": dst, "type": "bind", "source": src, "options": o});
 
-    let mut mounts = vec![m("/proc", "proc", "proc", &["nosuid", "noexec", "nodev"]), m("/dev", "tmpfs", "tmpfs", &["nosuid", "strictatime", "mode=755", "size=65536k"])];
-    mounts.push(m("/dev/pts", "devpts", "devpts", if i.rootless { &["nosuid", "noexec", "newinstance", "ptmxmode=0666", "mode=0620"] } else { &["nosuid", "noexec", "newinstance", "ptmxmode=0666", "mode=0620", "gid=5"] }));
+    let mut mounts = vec![
+        m("/proc", "proc", "proc", &["nosuid", "noexec", "nodev"]),
+        m("/dev", "tmpfs", "tmpfs", &["nosuid", "strictatime", "mode=755", "size=65536k"]),
+    ];
+    mounts.push(m(
+        "/dev/pts",
+        "devpts",
+        "devpts",
+        if i.rootless {
+            &["nosuid", "noexec", "newinstance", "ptmxmode=0666", "mode=0620"]
+        } else {
+            &["nosuid", "noexec", "newinstance", "ptmxmode=0666", "mode=0620", "gid=5"]
+        },
+    ));
     let sys_ro: &[&str] = if h.privileged { &["nosuid", "noexec", "nodev"] } else { &["nosuid", "noexec", "nodev", "ro"] };
     if i.rootless && i.netns.is_none() {
         mounts.push(bind("/sys", "/sys", &["rbind", "nosuid", "noexec", "nodev", "ro"]));
@@ -197,7 +224,9 @@ pub fn build(i: &Input, warnings: &mut Vec<String>) -> Result<Value> {
         mounts.push(bind("/dev/mqueue", "/dev/mqueue", &["rbind", "nosuid", "noexec", "nodev"]));
     }
     let shm = if h.shm_size > 0 { h.shm_size } else { 64 << 20 };
-    let user_covers = |p: &str| c.mounts.iter().any(|m| m.destination == p) || h.tmpfs.as_ref().is_some_and(|t| t.keys().any(|k| clean_abs(k) == Path::new(p)));
+    let user_covers = |p: &str| {
+        c.mounts.iter().any(|m| m.destination == p) || h.tmpfs.as_ref().is_some_and(|t| t.keys().any(|k| clean_abs(k) == Path::new(p)))
+    };
     if !user_covers("/dev/shm") {
         mounts.push(match (h.ipc_mode.as_str(), i.ipc_of) {
             ("host", _) => bind("/dev/shm", "/dev/shm", &["rbind"]),
@@ -263,7 +292,20 @@ pub fn build(i: &Input, warnings: &mut Vec<String>) -> Result<Value> {
         if !i.rootless {
             for (d, _) in device_nodes("/dev", "/dev", "rwm")? {
                 let p = d["path"].as_str().unwrap_or("");
-                if !p.starts_with("/dev/pts/") && !p.starts_with("/dev/shm/") && !matches!(p, "/dev/console" | "/dev/ptmx" | "/dev/null" | "/dev/zero" | "/dev/full" | "/dev/random" | "/dev/urandom" | "/dev/tty") {
+                if !p.starts_with("/dev/pts/")
+                    && !p.starts_with("/dev/shm/")
+                    && !matches!(
+                        p,
+                        "/dev/console"
+                            | "/dev/ptmx"
+                            | "/dev/null"
+                            | "/dev/zero"
+                            | "/dev/full"
+                            | "/dev/random"
+                            | "/dev/urandom"
+                            | "/dev/tty"
+                    )
+                {
                     devices.push(d);
                 }
             }
@@ -313,7 +355,10 @@ pub fn build(i: &Input, warnings: &mut Vec<String>) -> Result<Value> {
         let n = u.name.trim_start_matches("RLIMIT_").to_ascii_uppercase();
         let lim = |v: i64| if v < 0 { json!(u64::MAX) } else { json!(v) };
         if u.soft > u.hard && u.hard >= 0 {
-            return Err(Error::Invalid(format!("ulimit {}: soft limit must be less than or equal to hard limit: {} > {}", u.name, u.soft, u.hard)));
+            return Err(Error::Invalid(format!(
+                "ulimit {}: soft limit must be less than or equal to hard limit: {} > {}",
+                u.name, u.soft, u.hard
+            )));
         }
         rlimits.push(json!({"type": format!("RLIMIT_{n}"), "soft": lim(u.soft), "hard": lim(u.hard)}));
     }
@@ -390,7 +435,11 @@ pub fn build(i: &Input, warnings: &mut Vec<String>) -> Result<Value> {
 /// Capability sets for a process: a non-root user only keeps the bounding set,
 /// as with Docker.
 pub fn caps_json(caps: &[String], uid: u32) -> Value {
-    if uid == 0 { json!({"bounding": caps, "effective": caps, "permitted": caps, "inheritable": [], "ambient": []}) } else { json!({"bounding": caps, "effective": [], "permitted": [], "inheritable": [], "ambient": []}) }
+    if uid == 0 {
+        json!({"bounding": caps, "effective": caps, "permitted": caps, "inheritable": [], "ambient": []})
+    } else {
+        json!({"bounding": caps, "effective": [], "permitted": [], "inheritable": [], "ambient": []})
+    }
 }
 
 fn mount_json(p: &MountPoint) -> Result<Value> {
@@ -427,7 +476,12 @@ impl crate::types::HostConfig {
 
 /// Mount point that holds `path`, from this process' mount table.
 fn mount_of(path: &Path, table: &[(PathBuf, String)]) -> (PathBuf, String) {
-    table.iter().filter(|(m, _)| path.starts_with(m)).max_by_key(|(m, _)| m.as_os_str().len()).cloned().unwrap_or_else(|| ("/".into(), String::new()))
+    table
+        .iter()
+        .filter(|(m, _)| path.starts_with(m))
+        .max_by_key(|(m, _)| m.as_os_str().len())
+        .cloned()
+        .unwrap_or_else(|| ("/".into(), String::new()))
 }
 fn unescape(s: &str) -> String {
     s.replace("\\040", " ").replace("\\011", "\t").replace("\\134", "\\")
@@ -462,15 +516,25 @@ pub fn guard(c: &Container) -> Result<StrMap> {
     for m in c.mounts.iter().filter(|m| m.typ == "bind") {
         let real = fs::canonicalize(&m.source).unwrap_or_else(|_| PathBuf::from(&m.source));
         let hint = "Mount it and start the container again. To skip this check, set the label dev.kanguro.mount-guard=off";
-        if let Some(miss) = fstab.iter().find(|f| (real.starts_with(f) || Path::new(&m.source).starts_with(f)) && !table.iter().any(|(t, _)| t == *f)) {
-            return Err(Error::Other(format!("the disk for {} is not mounted: {} is listed in /etc/fstab but nothing is mounted there. {hint}", m.source, miss.display())));
+        if let Some(miss) =
+            fstab.iter().find(|f| (real.starts_with(f) || Path::new(&m.source).starts_with(f)) && !table.iter().any(|(t, _)| t == *f))
+        {
+            return Err(Error::Other(format!(
+                "the disk for {} is not mounted: {} is listed in /etc/fstab but nothing is mounted there. {hint}",
+                m.source,
+                miss.display()
+            )));
         }
         let now = mount_of(&real, &table).0;
         if let Some(before) = c.mount_guard.get(&m.source).map(PathBuf::from)
             && before != now
             && before.starts_with(&now)
         {
-            return Err(Error::Other(format!("the disk for {} is not mounted: last time it was on {}. {hint}", m.source, before.display())));
+            return Err(Error::Other(format!(
+                "the disk for {} is not mounted: last time it was on {}. {hint}",
+                m.source,
+                before.display()
+            )));
         }
         seen.insert(m.source.clone(), now.display().to_string());
     }
@@ -488,7 +552,12 @@ mod tests {
             created: String::new(),
             image_id: None,
             layers: vec![],
-            config: kanguro_image::ContainerConfig { cmd: Some(vec!["sh".into()]), hostname: "h".into(), env: vec!["PATH=/x".into(), "A=1".into(), "HOME".into()], ..Default::default() },
+            config: kanguro_image::ContainerConfig {
+                cmd: Some(vec!["sh".into()]),
+                hostname: "h".into(),
+                env: vec!["PATH=/x".into(), "A=1".into(), "HOME".into()],
+                ..Default::default()
+            },
             host_config: HostConfig::default(),
             networks: Default::default(),
             mounts: vec![],
@@ -497,7 +566,18 @@ mod tests {
         }
     }
     fn mk(c: &Container) -> Value {
-        let i = Input { c, rootfs: Path::new("/r"), dir: Path::new("/nonexistent"), netns: Some("/n".into()), user: User::default(), cgroup: "/k/x".into(), apparmor: None, rootless: false, ipc_of: None, pid_of: None };
+        let i = Input {
+            c,
+            rootfs: Path::new("/r"),
+            dir: Path::new("/nonexistent"),
+            netns: Some("/n".into()),
+            user: User::default(),
+            cgroup: "/k/x".into(),
+            apparmor: None,
+            rootless: false,
+            ipc_of: None,
+            pid_of: None,
+        };
         build(&i, &mut vec![]).unwrap()
     }
     #[test]
@@ -531,7 +611,14 @@ mod tests {
         c.host_config.readonly_rootfs = true;
         c.host_config.security_opt = Some(vec!["no-new-privileges".into()]);
         c.host_config.tmpfs = Some([("/tmp".to_string(), "rw,exec,nosuid,size=100M".to_string())].into());
-        c.mounts = vec![MountPoint { typ: "bind".into(), source: "/srv/a".into(), destination: "/home/container".into(), rw: true, propagation: "rprivate".into(), ..Default::default() }];
+        c.mounts = vec![MountPoint {
+            typ: "bind".into(),
+            source: "/srv/a".into(),
+            destination: "/home/container".into(),
+            rw: true,
+            propagation: "rprivate".into(),
+            ..Default::default()
+        }];
         let s = mk(&c);
         assert_eq!((&s["root"]["readonly"], &s["process"]["noNewPrivileges"]), (&json!(true), &json!(true)));
         let t = s["mounts"].as_array().unwrap().iter().find(|m| m["destination"] == "/tmp").unwrap();

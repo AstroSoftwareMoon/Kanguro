@@ -135,11 +135,19 @@ pub fn run(e: &Engine, d: &Docker, plan: &Plan, o: &Options, ui: &dyn Ui) -> Res
     }
     for g in &plan.groups {
         j.entries.retain(|x| x.group.name != g.name);
-        j.entries.push(Entry { group: g.clone(), phase: Phase::Pending, error: None, created: BTreeMap::new(), downtime_ms: 0, finished: None });
+        j.entries.push(Entry {
+            group: g.clone(),
+            phase: Phase::Pending,
+            error: None,
+            created: BTreeMap::new(),
+            downtime_ms: 0,
+            finished: None,
+        });
     }
     j.volumes.extend(plan.volumes.clone());
     for (p, f) in &plan.missing_compose {
-        j.notes.push(format!("the Compose files of {p} were not found ({})", if f.is_empty() { "not recorded".into() } else { f.join(", ") }));
+        j.notes
+            .push(format!("the Compose files of {p} were not found ({})", if f.is_empty() { "not recorded".into() } else { f.join(", ") }));
     }
     j.save(e)?;
 
@@ -232,11 +240,21 @@ pub(crate) fn image(e: &Engine, d: &Docker, i: &Item, ui: &dyn Ui) -> Result<Str
     }
     ui.info(&format!("Taking image {} from Docker", i.image));
     let meta = d.get(&format!("/images/{}/json", kanguro_image::registry::urlenc(&i.image_id)))?;
-    let imgs = kanguro_image::archive::load(&e.store, d.save_image(&i.image_id)?, &NoProgress).map_err(|x| x.ctx(format!("image {}", i.image)))?;
+    let imgs =
+        kanguro_image::archive::load(&e.store, d.save_image(&i.image_id)?, &NoProgress).map_err(|x| x.ctx(format!("image {}", i.image)))?;
     let (img, _) = imgs.into_iter().next().ok_or_else(|| Error::Other(format!("Docker returned no image for {}", i.image)))?;
     let mut img = e.store.image(&img.id)?;
-    img.repo_digests.extend(meta["RepoDigests"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter_map(|x| Reference::parse(x).ok()).map(|r| format!("{}@{}", r.name(), r.digest.map(|d| d.to_string()).unwrap_or_default())));
-    let tags: Vec<Reference> = meta["RepoTags"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter_map(|x| Reference::parse(x).ok()).collect();
+    img.repo_digests.extend(
+        meta["RepoDigests"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str())
+            .filter_map(|x| Reference::parse(x).ok())
+            .map(|r| format!("{}@{}", r.name(), r.digest.map(|d| d.to_string()).unwrap_or_default())),
+    );
+    let tags: Vec<Reference> =
+        meta["RepoTags"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter_map(|x| Reference::parse(x).ok()).collect();
     let id = e.store.put_image(img, &tags)?.id.to_string();
     known.insert(i.image_id.clone(), id.clone());
     write_json(&map, &known)?;
@@ -253,9 +271,13 @@ pub(crate) fn network(e: &Engine, v: &Value, taken: &BTreeMap<String, String>) -
     if v["Driver"] != "bridge" {
         return Err(Error::Unsupported(format!("network {name} uses the driver {}, which Kanguro does not have", v["Driver"])));
     }
-    let map = |k: &str| v[k].as_object().into_iter().flatten().map(|(a, b)| (a.clone(), b.as_str().unwrap_or("").to_string())).collect::<StrMap>();
+    let map = |k: &str| {
+        v[k].as_object().into_iter().flatten().map(|(a, b)| (a.clone(), b.as_str().unwrap_or("").to_string())).collect::<StrMap>()
+    };
     let mut options = map("Options");
-    options.entry("com.docker.network.bridge.name".into()).or_insert_with(|| format!("br-{}", &v["Id"].as_str().unwrap_or("")[..12.min(v["Id"].as_str().unwrap_or("").len())]));
+    options
+        .entry("com.docker.network.bridge.name".into())
+        .or_insert_with(|| format!("br-{}", &v["Id"].as_str().unwrap_or("")[..12.min(v["Id"].as_str().unwrap_or("").len())]));
     let mut ipam: Ipam = serde_json::from_value(v["IPAM"].clone()).unwrap_or_default();
     // Addresses of containers that stay in Docker are off limits.
     if let Some(c) = ipam.config.iter_mut().find(|c| !c.subnet.contains(':'))
@@ -264,7 +286,16 @@ pub(crate) fn network(e: &Engine, v: &Value, taken: &BTreeMap<String, String>) -
         c.auxiliary_addresses.get_or_insert_default().extend(taken.clone());
     }
     e.nets
-        .create(CreateNetwork { name: name.into(), driver: "bridge".into(), enable_ipv6: v["EnableIPv6"] == true, internal: v["Internal"] == true, attachable: v["Attachable"] == true, ipam, options, labels: map("Labels") })
+        .create(CreateNetwork {
+            name: name.into(),
+            driver: "bridge".into(),
+            enable_ipv6: v["EnableIPv6"] == true,
+            internal: v["Internal"] == true,
+            attachable: v["Attachable"] == true,
+            ipam,
+            options,
+            labels: map("Labels"),
+        })
         .map(|_| ())
         .map_err(|x| x.ctx(format!("network {name}")))
 }
@@ -305,7 +336,10 @@ pub fn convert(v: &Value, image: &str, image_entrypoint: bool, ids: &BTreeMap<St
     c.cmd.get_or_insert_default();
     let map_ns = |m: &str| -> Result<String> {
         match m.strip_prefix("container:") {
-            Some(x) => ids.get(x).map(|k| format!("container:{k}")).ok_or_else(|| Error::NotFound(format!("{name} shares a namespace with a container that is not being moved"))),
+            Some(x) => ids
+                .get(x)
+                .map(|k| format!("container:{k}"))
+                .ok_or_else(|| Error::NotFound(format!("{name} shares a namespace with a container that is not being moved"))),
             None => Ok(m.to_string()),
         }
     };
@@ -350,7 +384,15 @@ pub fn convert(v: &Value, image: &str, image_entrypoint: bool, ids: &BTreeMap<St
     h.mounts = Some(mounts).filter(|m| !m.is_empty());
     h.volumes_from = None;
     // Docker shows links as /target:/container/alias.
-    h.links = h.links.map(|l| l.iter().filter_map(|x| x.split_once(':')).map(|(a, b)| format!("{}:{}", a.trim_start_matches('/'), b.rsplit('/').next().unwrap_or(b))).collect::<Vec<_>>()).filter(|l| !l.is_empty());
+    h.links = h
+        .links
+        .map(|l| {
+            l.iter()
+                .filter_map(|x| x.split_once(':'))
+                .map(|(a, b)| format!("{}:{}", a.trim_start_matches('/'), b.rsplit('/').next().unwrap_or(b)))
+                .collect::<Vec<_>>()
+        })
+        .filter(|l| !l.is_empty());
     let mut nets = BTreeMap::new();
     if !h.net_is_shared() && h.network_mode != "none" {
         let short = s(&v["Id"]).chars().take(12).collect::<String>();
@@ -371,7 +413,14 @@ pub fn convert(v: &Value, image: &str, image_entrypoint: bool, ids: &BTreeMap<St
 fn start_order(raw: &BTreeMap<String, Value>, items: &[Item]) -> Vec<Item> {
     let mut v: Vec<Item> = items.to_vec();
     let project_order = |i: &Item| -> Vec<String> {
-        raw[&i.id]["Config"]["Labels"]["com.docker.compose.depends_on"].as_str().unwrap_or("").split(',').filter_map(|d| d.split(':').next()).filter(|d| !d.is_empty()).map(str::to_string).collect()
+        raw[&i.id]["Config"]["Labels"]["com.docker.compose.depends_on"]
+            .as_str()
+            .unwrap_or("")
+            .split(',')
+            .filter_map(|d| d.split(':').next())
+            .filter(|d| !d.is_empty())
+            .map(str::to_string)
+            .collect()
     };
     let service = |i: &Item| raw[&i.id]["Config"]["Labels"]["com.docker.compose.service"].as_str().unwrap_or("").to_string();
     v.sort_by_key(|i| (!i.database, raw[&i.id]["Created"].as_str().unwrap_or("").to_string()));
@@ -381,7 +430,10 @@ fn start_order(raw: &BTreeMap<String, Value>, items: &[Item]) -> Vec<Item> {
             .iter()
             .position(|i| {
                 let h = &raw[&i.id]["HostConfig"];
-                let ns = ["NetworkMode", "IpcMode", "PidMode"].iter().filter_map(|k| h[*k].as_str()?.strip_prefix("container:")).any(|c| v.iter().any(|x| x.id == c || x.name == c));
+                let ns = ["NetworkMode", "IpcMode", "PidMode"]
+                    .iter()
+                    .filter_map(|k| h[*k].as_str()?.strip_prefix("container:"))
+                    .any(|c| v.iter().any(|x| x.id == c || x.name == c));
                 let deps = project_order(i);
                 !ns && !v.iter().any(|x| x.id != i.id && x.project == i.project && deps.contains(&service(x)))
             })
@@ -420,7 +472,10 @@ fn move_group(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, g: &Group, o
             return Err(Error::Other(format!("{} did not stop in Docker", i.name)));
         }
         if i.database && s["State"]["ExitCode"] == 137 {
-            return Err(Error::Other(format!("{} is a database and had to be killed: its files may not be consistent. Stop it by hand and try again", i.name)));
+            return Err(Error::Other(format!(
+                "{} is a database and had to be killed: its files may not be consistent. Stop it by hand and try again",
+                i.name
+            )));
         }
     }
     // 3. Final copy, with nobody writing.
@@ -451,7 +506,13 @@ fn move_group(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, g: &Group, o
     for n in &nets {
         let mine: Vec<&str> = g.items.iter().map(|i| i.id.as_str()).collect();
         let v = &plan.networks[n];
-        let taken: BTreeMap<String, String> = v["Containers"].as_object().into_iter().flatten().filter(|(id, _)| !mine.contains(&id.as_str())).filter_map(|(_, c)| Some((c["Name"].as_str()?.to_string(), c["IPv4Address"].as_str()?.split('/').next()?.to_string()))).collect();
+        let taken: BTreeMap<String, String> = v["Containers"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(id, _)| !mine.contains(&id.as_str()))
+            .filter_map(|(_, c)| Some((c["Name"].as_str()?.to_string(), c["IPv4Address"].as_str()?.split('/').next()?.to_string())))
+            .collect();
         network(e, v, &taken)?;
         if !j.networks.contains(n) {
             j.networks.push(n.clone());
@@ -504,7 +565,12 @@ pub fn verify(e: &Engine, id: &str, name: &str, before: &BTreeSet<(String, u16)>
         let s = e.state(id);
         if !s.status.is_up() || s.restart_count > 0 {
             let log = tail(e, &c);
-            return Err(Error::Other(format!("{} stopped right after starting (exit code {}){}", name, s.exit_code, if log.is_empty() { String::new() } else { format!(": {log}") })));
+            return Err(Error::Other(format!(
+                "{} stopped right after starting (exit code {}){}",
+                name,
+                s.exit_code,
+                if log.is_empty() { String::new() } else { format!(": {log}") }
+            )));
         }
         let h = s.health.as_ref().map(|h| h.status.as_str());
         if h == Some("unhealthy") {
@@ -520,7 +586,11 @@ pub fn verify(e: &Engine, id: &str, name: &str, before: &BTreeSet<(String, u16)>
             return Err(Error::Other(if missing.is_empty() {
                 format!("{} did not become healthy in {patience} s", name)
             } else {
-                format!("{} does not answer on {} after {patience} s", name, missing.iter().map(|p| format!("{}/{}", p.1, p.0)).collect::<Vec<_>>().join(", "))
+                format!(
+                    "{} does not answer on {} after {patience} s",
+                    name,
+                    missing.iter().map(|p| format!("{}/{}", p.1, p.0)).collect::<Vec<_>>().join(", ")
+                )
             }));
         }
         std::thread::sleep(Duration::from_millis(250));
@@ -530,12 +600,21 @@ pub fn verify(e: &Engine, id: &str, name: &str, before: &BTreeSet<(String, u16)>
 fn tail(e: &Engine, c: &Container) -> String {
     let mut last = String::new();
     let o = logs::ReadOpts { tail: Some(1), ..Default::default() };
-    let _ = logs::read(&e.log_path(c), &o, || false, |_, b| {
-        last = String::from_utf8_lossy(b).trim().chars().take(200).collect();
-        Ok(())
-    });
+    let _ = logs::read(
+        &e.log_path(c),
+        &o,
+        || false,
+        |_, b| {
+            last = String::from_utf8_lossy(b).trim().chars().take(200).collect();
+            Ok(())
+        },
+    );
     let l = last.to_lowercase();
-    if ["password", "secret", "token", "passwd", "api_key", "apikey"].iter().any(|k| l.contains(k)) { "(see its logs)".into() } else { last }
+    if ["password", "secret", "token", "passwd", "api_key", "apikey"].iter().any(|k| l.contains(k)) {
+        "(see its logs)".into()
+    } else {
+        last
+    }
 }
 
 /// Files written inside the container, outside any volume.
@@ -555,7 +634,12 @@ fn writable_layer(e: &Engine, d: &Docker, v: &Value, id: &str, name: &str, ui: &
         return Ok(());
     }
     let shown: Vec<&str> = real.iter().take(3).map(|x| x.1.as_str()).collect();
-    ui.warn(&format!("{name} has {} files changed inside the container ({}{}). They are kept, but a recreated container would lose them: use a volume", real.len(), shown.join(", "), if real.len() > 3 { "..." } else { "" }));
+    ui.warn(&format!(
+        "{name} has {} files changed inside the container ({}{}). They are kept, but a recreated container would lose them: use a volume",
+        real.len(),
+        shown.join(", "),
+        if real.len() > 3 { "..." } else { "" }
+    ));
     // Same on-disk format when Docker uses overlay2 directly.
     if let Some(up) = v["GraphDriver"]["Data"]["UpperDir"].as_str().filter(|u| Path::new(u).is_dir()) {
         let dst = e.paths.container(id).join("upper");
@@ -597,10 +681,23 @@ fn compose_files(e: &Engine, g: &Group, raw: &BTreeMap<String, Value>, ids: &BTr
     for p in projects {
         let items: Vec<&Item> = g.items.iter().filter(|i| i.project.as_ref() == Some(p)).collect();
         let l = &raw[&items[0].id]["Config"]["Labels"];
-        let files: Vec<PathBuf> = l["com.docker.compose.project.config_files"].as_str().unwrap_or("").split(',').filter(|f| !f.is_empty()).map(PathBuf::from).collect();
+        let files: Vec<PathBuf> = l["com.docker.compose.project.config_files"]
+            .as_str()
+            .unwrap_or("")
+            .split(',')
+            .filter(|f| !f.is_empty())
+            .map(PathBuf::from)
+            .collect();
         let work = l["com.docker.compose.project.working_dir"].as_str().map(PathBuf::from);
         if !files.is_empty() && files.iter().all(|f| f.exists()) {
-            let o = kanguro_compose::LoadOptions { files, project_dir: work, name: Some(p.clone()), env_files: vec![], profiles: vec!["*".into()], targets: vec![] };
+            let o = kanguro_compose::LoadOptions {
+                files,
+                project_dir: work,
+                name: Some(p.clone()),
+                env_files: vec![],
+                profiles: vec!["*".into()],
+                targets: vec![],
+            };
             let r = kanguro_compose::load(&o, &mut vec![]).and_then(|pr| {
                 for i in &items {
                     let lab = &raw[&i.id]["Config"]["Labels"];
@@ -609,7 +706,13 @@ fn compose_files(e: &Engine, g: &Group, raw: &BTreeMap<String, Value>, ids: &BTr
                         continue;
                     }
                     let num = lab["com.docker.compose.container-number"].as_str().and_then(|n| n.parse().ok()).unwrap_or(1);
-                    let find = |s: &str| items.iter().find(|x| raw[&x.id]["Config"]["Labels"]["com.docker.compose.service"] == s).and_then(|x| ids.get(&x.id).cloned()).ok_or_else(|| Error::NotFound(s.into()));
+                    let find = |s: &str| {
+                        items
+                            .iter()
+                            .find(|x| raw[&x.id]["Config"]["Labels"]["com.docker.compose.service"] == s)
+                            .and_then(|x| ids.get(&x.id).cloned())
+                            .ok_or_else(|| Error::NotFound(s.into()))
+                    };
                     let (_, b) = kanguro_compose::service::body(e, &pr, svc, num, &find)?;
                     let mut c = e.container(&ids[&i.id])?;
                     let img = e.store.resolve(&kanguro_compose::service::image_name(&pr, svc))?;
@@ -619,13 +722,18 @@ fn compose_files(e: &Engine, g: &Group, raw: &BTreeMap<String, Value>, ids: &BTr
                 Ok(())
             });
             if let Err(x) = r {
-                ui.warn(&format!("project {p}: its Compose file could not be read ({x}). The containers work; the next `compose up` may recreate them"));
+                ui.warn(&format!(
+                    "project {p}: its Compose file could not be read ({x}). The containers work; the next `compose up` may recreate them"
+                ));
             }
             continue;
         }
         match write_compose(e, p, &items, raw) {
             Ok(f) => {
-                let m = format!("the Compose files of {p} no longer exist: an equivalent one was written to {}. Variables are inside it, so it is only readable by root", f.display());
+                let m = format!(
+                    "the Compose files of {p} no longer exist: an equivalent one was written to {}. Variables are inside it, so it is only readable by root",
+                    f.display()
+                );
                 ui.warn(&m);
                 j.notes.push(m);
             }
@@ -662,14 +770,38 @@ fn write_compose(e: &Engine, p: &str, items: &[&Item], raw: &BTreeMap<String, Va
         put("mem_limit", h["Memory"].clone());
         put("extra_hosts", h["ExtraHosts"].clone());
         put("group_add", h["GroupAdd"].clone());
-        put("devices", h["Devices"].as_array().into_iter().flatten().map(|d| json!(format!("{}:{}:{}", d["PathOnHost"].as_str().unwrap_or(""), d["PathInContainer"].as_str().unwrap_or(""), d["CgroupPermissions"].as_str().unwrap_or("rwm")))).collect());
+        put(
+            "devices",
+            h["Devices"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|d| {
+                    json!(format!(
+                        "{}:{}:{}",
+                        d["PathOnHost"].as_str().unwrap_or(""),
+                        d["PathInContainer"].as_str().unwrap_or(""),
+                        d["CgroupPermissions"].as_str().unwrap_or("rwm")
+                    ))
+                })
+                .collect(),
+        );
         if let Some(r) = h["RestartPolicy"]["Name"].as_str().filter(|r| !r.is_empty() && *r != "no") {
             put("restart", json!(r));
         }
-        put("volumes", v["Mounts"].as_array().into_iter().flatten().filter(|m| m["Type"] != "tmpfs").map(|m| {
-            let src = if m["Type"] == "volume" { m["Name"].as_str() } else { m["Source"].as_str() }.unwrap_or("");
-            json!(format!("{src}:{}{}", m["Destination"].as_str().unwrap_or(""), if m["RW"] == false { ":ro" } else { "" }))
-        }).collect());
+        put(
+            "volumes",
+            v["Mounts"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|m| m["Type"] != "tmpfs")
+                .map(|m| {
+                    let src = if m["Type"] == "volume" { m["Name"].as_str() } else { m["Source"].as_str() }.unwrap_or("");
+                    json!(format!("{src}:{}{}", m["Destination"].as_str().unwrap_or(""), if m["RW"] == false { ":ro" } else { "" }))
+                })
+                .collect(),
+        );
         for n in &i.volumes {
             vols.insert(n.clone(), json!({"external": true}));
         }
@@ -704,7 +836,11 @@ fn write_compose(e: &Engine, p: &str, items: &[&Item], raw: &BTreeMap<String, Va
         doc["networks"] = json!(nets);
     }
     let y = serde_yaml_ng::to_string(&doc).map_err(Error::other)?;
-    kanguro_image::fsutil::write_atomic_mode(&f, format!("# Generated by `kanguro switch` from the running containers of {p}\n{y}").as_bytes(), 0o600)?;
+    kanguro_image::fsutil::write_atomic_mode(
+        &f,
+        format!("# Generated by `kanguro switch` from the running containers of {p}\n{y}").as_bytes(),
+        0o600,
+    )?;
     Ok(f)
 }
 
@@ -835,7 +971,14 @@ fn wanted(x: &Entry, only: &[String]) -> bool {
 /// Files that are new, gone or different, by size and date.
 fn differences(a: &Path, b: &Path) -> u64 {
     use std::os::unix::fs::MetadataExt;
-    let list = |d: &Path| -> BTreeMap<std::ffi::OsString, std::fs::Metadata> { std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| Some((e.file_name(), std::fs::symlink_metadata(e.path()).ok()?))).collect() };
+    let list = |d: &Path| -> BTreeMap<std::ffi::OsString, std::fs::Metadata> {
+        std::fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| Some((e.file_name(), std::fs::symlink_metadata(e.path()).ok()?)))
+            .collect()
+    };
     let (x, y) = (list(a), list(b));
     let mut n = 0;
     for (k, m) in &x {
@@ -857,7 +1000,9 @@ pub fn rollback(e: &Engine, only: &[String], data: bool, ui: &dyn Ui) -> Result<
     d.get("/version")?;
     settle(e, &d, &mut j, ui)?;
     let mut out = Outcome::default();
-    if j.wings.as_ref().is_some_and(|w| w.phase == Phase::Done) && (only.is_empty() || only.iter().any(|o| o == "pterodactyl" || o == "wings")) {
+    if j.wings.as_ref().is_some_and(|w| w.phase == Phase::Done)
+        && (only.is_empty() || only.iter().any(|o| o == "pterodactyl" || o == "wings"))
+    {
         match crate::wings::to_docker(e, &mut j, Phase::RolledBack, ui) {
             Ok(()) => out.moved.push(("pterodactyl".into(), 0)),
             Err(x) => out.failed.push(("pterodactyl".into(), x.to_string())),
@@ -865,7 +1010,11 @@ pub fn rollback(e: &Engine, only: &[String], data: bool, ui: &dyn Ui) -> Result<
     }
     let list: Vec<Entry> = j.entries.iter().rev().filter(|x| x.phase == Phase::Done && wanted(x, only)).cloned().collect();
     if list.is_empty() && out.moved.is_empty() && out.failed.is_empty() {
-        return Err(Error::NotFound(if only.is_empty() { "nothing to roll back: everything is already in Docker".into() } else { format!("no moved service matches {}", only.join(", ")) }));
+        return Err(Error::NotFound(if only.is_empty() {
+            "nothing to roll back: everything is already in Docker".into()
+        } else {
+            format!("no moved service matches {}", only.join(", "))
+        }));
     }
     for x in list {
         let n = x.group.name.clone();
@@ -918,13 +1067,20 @@ pub fn cleanup_check(e: &Engine) -> Result<Vec<(String, String, String)>> {
     for x in &done {
         let days = x.finished.as_deref().and_then(inspect::parse_time).map(|t| (chrono::Utc::now() - t).num_days()).unwrap_or(0);
         if days < 7 {
-            return Err(Error::Conflict(format!("{} moved {days} days ago. Cleanup waits for 7 days without failures, so you can still go back", x.group.name)));
+            return Err(Error::Conflict(format!(
+                "{} moved {days} days ago. Cleanup waits for 7 days without failures, so you can still go back",
+                x.group.name
+            )));
         }
         for i in x.group.items.iter().filter(|i| i.running) {
             let s = x.created.get(&i.id).map(|k| e.state(k)).unwrap_or_default();
             let unhealthy = s.health.as_ref().is_some_and(|h| h.status == "unhealthy");
             if !s.status.is_up() || unhealthy {
-                return Err(Error::Conflict(format!("{} is not running well in Kanguro ({}). Fix it before deleting the original", i.name, inspect::status_text(&s))));
+                return Err(Error::Conflict(format!(
+                    "{} is not running well in Kanguro ({}). Fix it before deleting the original",
+                    i.name,
+                    inspect::status_text(&s)
+                )));
             }
         }
     }
@@ -934,7 +1090,12 @@ pub fn cleanup_check(e: &Engine) -> Result<Vec<(String, String, String)>> {
     }
     let vols: BTreeSet<&String> = done.iter().flat_map(|x| &x.group.items).flat_map(|i| &i.volumes).collect();
     out.extend(vols.into_iter().map(|v| ("volumes".into(), v.clone(), v.clone())));
-    let nets: BTreeSet<&String> = done.iter().flat_map(|x| &x.group.items).flat_map(|i| &i.networks).filter(|n| !matches!(n.as_str(), "bridge" | "host" | "none")).collect();
+    let nets: BTreeSet<&String> = done
+        .iter()
+        .flat_map(|x| &x.group.items)
+        .flat_map(|i| &i.networks)
+        .filter(|n| !matches!(n.as_str(), "bridge" | "host" | "none"))
+        .collect();
     out.extend(nets.into_iter().map(|v| ("networks".into(), v.clone(), v.clone())));
     Ok(out)
 }
@@ -993,7 +1154,10 @@ mod tests {
         assert_eq!(b.host_config.restart_policy.name, "always");
         assert_eq!(b.host_config.resources.memory, 1_000_000_000);
         let ep = b.networking_config.endpoints_config["app_default"].clone().unwrap();
-        assert_eq!((ep.aliases.unwrap(), ep.ipam_config.unwrap().ipv4_address, ep.mac_address), (vec!["web".to_string()], "172.20.0.9".to_string(), String::new()));
+        assert_eq!(
+            (ep.aliases.unwrap(), ep.ipam_config.unwrap().ipv4_address, ep.mac_address),
+            (vec!["web".to_string()], "172.20.0.9".to_string(), String::new())
+        );
     }
     #[test]
     fn namespaces_need_their_owner() {
@@ -1008,9 +1172,26 @@ mod tests {
     fn order_respects_depends_on() {
         let mk = |id: &str, svc: &str, dep: &str, db: bool| {
             let v = json!({"Id": id, "Name": format!("/{svc}"), "Created": id, "Config": {"Image": if db { "mariadb" } else { "x" }, "Labels": {"com.docker.compose.project": "p", "com.docker.compose.service": svc, "com.docker.compose.depends_on": dep}}, "HostConfig": {}, "State": {}});
-            (v.clone(), Item { id: id.into(), name: svc.into(), image: "x".into(), image_id: String::new(), running: true, project: Some("p".into()), volumes: vec![], networks: vec![], database: db, blocked: None, notes: vec![], restart: json!({}) })
+            (
+                v.clone(),
+                Item {
+                    id: id.into(),
+                    name: svc.into(),
+                    image: "x".into(),
+                    image_id: String::new(),
+                    running: true,
+                    project: Some("p".into()),
+                    volumes: vec![],
+                    networks: vec![],
+                    database: db,
+                    blocked: None,
+                    notes: vec![],
+                    restart: json!({}),
+                },
+            )
         };
-        let l = [mk("1", "web", "api:service_started:false", false), mk("2", "api", "db:service_healthy:true", false), mk("3", "db", "", true)];
+        let l =
+            [mk("1", "web", "api:service_started:false", false), mk("2", "api", "db:service_healthy:true", false), mk("3", "db", "", true)];
         let raw = l.iter().map(|x| (x.1.id.clone(), x.0.clone())).collect();
         let o: Vec<String> = start_order(&raw, &l.iter().map(|x| x.1.clone()).collect::<Vec<_>>()).into_iter().map(|i| i.name).collect();
         assert_eq!(o, ["db", "api", "web"]);

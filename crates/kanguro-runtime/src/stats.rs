@@ -13,7 +13,13 @@ fn system_cpu() -> (u64, usize) {
     (total * 1_000_000_000 / hz, cpus)
 }
 fn host_memory() -> u64 {
-    fs::read_to_string("/proc/meminfo").unwrap_or_default().lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.trim().trim_end_matches(" kB").trim().parse::<u64>().ok()).unwrap_or(0) * 1024
+    fs::read_to_string("/proc/meminfo")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| l.strip_prefix("MemTotal:"))
+        .and_then(|v| v.trim().trim_end_matches(" kB").trim().parse::<u64>().ok())
+        .unwrap_or(0)
+        * 1024
 }
 
 fn cpu(path: &str) -> Value {
@@ -21,7 +27,12 @@ fn cpu(path: &str) -> Value {
     let (total, user, kernel, thr) = if cgroup::is_v2() {
         let s = kv(&cgroup::stat_dir(path, "cpu").join("cpu.stat"));
         let g = |k: &str| s.get(k).copied().unwrap_or(0);
-        (g("usage_usec") * 1000, g("user_usec") * 1000, g("system_usec") * 1000, (g("nr_periods"), g("nr_throttled"), g("throttled_usec") * 1000))
+        (
+            g("usage_usec") * 1000,
+            g("user_usec") * 1000,
+            g("system_usec") * 1000,
+            (g("nr_periods"), g("nr_throttled"), g("throttled_usec") * 1000),
+        )
     } else {
         let d = cgroup::stat_dir(path, "cpuacct");
         let s = kv(&d.join("cpuacct.stat"));
@@ -38,7 +49,8 @@ fn cpu(path: &str) -> Value {
 
 fn memory(path: &str) -> Value {
     let d = cgroup::stat_dir(path, "memory");
-    let (usage, limit) = if cgroup::is_v2() { ("memory.current", "memory.max") } else { ("memory.usage_in_bytes", "memory.limit_in_bytes") };
+    let (usage, limit) =
+        if cgroup::is_v2() { ("memory.current", "memory.max") } else { ("memory.usage_in_bytes", "memory.limit_in_bytes") };
     let host = host_memory();
     // `memory.max` reads "max" when unlimited: Docker then reports the host's RAM.
     let lim = num(&d.join(limit)).filter(|l| *l < host).unwrap_or(host);

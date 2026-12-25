@@ -99,9 +99,7 @@ impl PortMapping {
             }
             return Err(bad("host and container ranges have different sizes"));
         }
-        Ok((0..=count)
-            .map(|i| Self { host_ip: ip, host_port: h.map_or(0, |(a, _)| a + i), container_port: c0 + i, proto })
-            .collect())
+        Ok((0..=count).map(|i| Self { host_ip: ip, host_port: h.map_or(0, |(a, _)| a + i), container_port: c0 + i, proto }).collect())
     }
 }
 fn port_is_free(ip: Option<IpAddr>, port: u16, proto: Proto) -> bool {
@@ -288,7 +286,11 @@ impl std::fmt::Display for Cidr {
 mod tests {
     use super::*;
     fn p(s: &str) -> Vec<(Option<String>, u16, u16, &'static str)> {
-        PortMapping::parse(s, None).unwrap().into_iter().map(|m| (m.host_ip.map(|i| i.to_string()), m.host_port, m.container_port, m.proto.as_str())).collect()
+        PortMapping::parse(s, None)
+            .unwrap()
+            .into_iter()
+            .map(|m| (m.host_ip.map(|i| i.to_string()), m.host_port, m.container_port, m.proto.as_str()))
+            .collect()
     }
     #[test]
     fn docker_port_syntax() {

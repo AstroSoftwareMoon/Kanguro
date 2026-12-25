@@ -97,7 +97,9 @@ pub fn run(e: &Engine, a: RunArgs, detach: bool, keys: Option<String>, sig_proxy
         return Err(Error::Invalid("the input device is not a TTY; drop -t when piping data".into()));
     }
     let mut body = a.to_body(!detach)?;
-    if a.tty && let Some((h, w)) = term_size() {
+    if a.tty
+        && let Some((h, w)) = term_size()
+    {
         body.host_config.extra.insert("ConsoleSize".into(), serde_json::json!([h, w]));
     }
     images::ensure(e, &a.image, &a.pull, a.platform.as_deref())?;
@@ -120,7 +122,9 @@ pub fn run(e: &Engine, a: RunArgs, detach: bool, keys: Option<String>, sig_proxy
                 term::note(format!("{ip}:{} → {}/{}", p.host_port, p.container_port, p.proto.as_str()));
             }
             if a.publish.iter().any(|p| p.matches(':').count() < 2) && crate::runargs::default_ip().is_some() {
-                term::note(tr!("Only this machine can reach the published ports. To open them to the network use -p 0.0.0.0:<port>:<port>."));
+                term::note(tr!(
+                    "Only this machine can reach the published ports. To open them to the network use -p 0.0.0.0:<port>:<port>."
+                ));
             }
         }
         return Ok(0);
@@ -134,7 +138,16 @@ pub fn run(e: &Engine, a: RunArgs, detach: bool, keys: Option<String>, sig_proxy
 
 /// Attach to a container, starting it if asked, and return its exit code.
 #[allow(clippy::too_many_arguments)]
-pub fn foreground(e: &Engine, id: &str, tty: bool, input: bool, keys: Option<String>, sig_proxy: bool, start: bool, rm: bool) -> Result<i32> {
+pub fn foreground(
+    e: &Engine,
+    id: &str,
+    tty: bool,
+    input: bool,
+    keys: Option<String>,
+    sig_proxy: bool,
+    start: bool,
+    rm: bool,
+) -> Result<i32> {
     let (mine, theirs) = UnixStream::pair()?;
     let req = AttachReq { stdin: input, stdout: true, stderr: true, stream: true, logs: false, detach_keys: keys, leftover: vec![] };
     e.attach_begin(id, req)?.hand_over(theirs.into(), vec![])?;
@@ -192,7 +205,10 @@ pub fn attach(e: &Engine, key: &str, keys: Option<String>, no_stdin: bool, sig_p
     let c = e.find(key)?;
     let s = e.state(&c.id);
     if !s.status.is_up() {
-        return Err(Error::Conflict(format!("cannot attach to {}: it is not running. Start it with `kanguro start -ai {}`", c.name, c.name)));
+        return Err(Error::Conflict(format!(
+            "cannot attach to {}: it is not running. Start it with `kanguro start -ai {}`",
+            c.name, c.name
+        )));
     }
     foreground(e, &c.id, c.config.tty, c.config.open_stdin && !no_stdin, keys, sig_proxy, false, false)
 }

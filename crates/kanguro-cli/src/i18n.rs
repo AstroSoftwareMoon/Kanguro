@@ -19,7 +19,11 @@ fn table() -> &'static HashMap<String, String> {
     TABLE.get_or_init(|| {
         let l = language();
         // Extra languages can be dropped in without rebuilding.
-        let ext = l.bytes().all(|b| b.is_ascii_lowercase()).then(|| std::fs::read_to_string(format!("/usr/share/kanguro/locales/{l}.json")).ok()).flatten();
+        let ext = l
+            .bytes()
+            .all(|b| b.is_ascii_lowercase())
+            .then(|| std::fs::read_to_string(format!("/usr/share/kanguro/locales/{l}.json")).ok())
+            .flatten();
         let text = match (&ext, l.as_str()) {
             (Some(t), _) => t.as_str(),
             (_, "es") => include_str!("../locales/es.json"),

@@ -50,7 +50,8 @@ impl Read for Response {
                         r.read_line(&mut l)?;
                     }
                     // An empty size line means Docker cut the stream on an error.
-                    *left = u64::from_str_radix(l.trim().split(';').next().unwrap_or(""), 16).map_err(|_| std::io::Error::other("Docker interrupted the transfer"))?;
+                    *left = u64::from_str_radix(l.trim().split(';').next().unwrap_or(""), 16)
+                        .map_err(|_| std::io::Error::other("Docker interrupted the transfer"))?;
                     if *left == 0 {
                         *done = true;
                         return Ok(0);
@@ -71,19 +72,32 @@ impl Read for Response {
 impl Docker {
     /// The local Docker, honouring `DOCKER_HOST=unix://...`.
     pub fn local() -> Self {
-        let env = std::env::var("DOCKER_HOST").ok().and_then(|h| h.strip_prefix("unix://").map(PathBuf::from)).filter(|p| !p.to_string_lossy().contains("kanguro"));
+        let env = std::env::var("DOCKER_HOST")
+            .ok()
+            .and_then(|h| h.strip_prefix("unix://").map(PathBuf::from))
+            .filter(|p| !p.to_string_lossy().contains("kanguro"));
         Self { socket: env.unwrap_or_else(|| "/var/run/docker.sock".into()) }
     }
 
     pub fn request(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Response> {
-        let mut s = UnixStream::connect(&self.socket).map_err(|e| Error::Other(format!("cannot reach Docker at {}: {e}. Is it running? (`sudo systemctl start docker`)", self.socket.display())))?;
+        let mut s = UnixStream::connect(&self.socket).map_err(|e| {
+            Error::Other(format!("cannot reach Docker at {}: {e}. Is it running? (`sudo systemctl start docker`)", self.socket.display()))
+        })?;
         s.set_read_timeout(Some(Duration::from_secs(900)))?;
         let b = body.map(|b| b.to_string()).unwrap_or_default();
-        write!(s, "{method} /v1.44{path} HTTP/1.1\r\nHost: docker\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{b}", b.len())?;
+        write!(
+            s,
+            "{method} /v1.44{path} HTTP/1.1\r\nHost: docker\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{b}",
+            b.len()
+        )?;
         let mut r = BufReader::with_capacity(256 << 10, s);
         let mut l = String::new();
         r.read_line(&mut l).ctx("Docker API")?;
-        let status = l.split_whitespace().nth(1).and_then(|c| c.parse().ok()).ok_or_else(|| Error::Other(format!("unexpected answer from Docker: {l:?}")))?;
+        let status = l
+            .split_whitespace()
+            .nth(1)
+            .and_then(|c| c.parse().ok())
+            .ok_or_else(|| Error::Other(format!("unexpected answer from Docker: {l:?}")))?;
         let (mut len, mut chunked) = (None, false);
         loop {
             l.clear();
@@ -148,7 +162,11 @@ impl Docker {
     }
     pub fn changes(&self, id: &str) -> Result<Vec<(u64, String)>> {
         let v = self.get(&format!("/containers/{id}/changes"))?;
-        Ok(v.as_array().into_iter().flatten().map(|c| (c["Kind"].as_u64().unwrap_or(0), c["Path"].as_str().unwrap_or("").to_string())).collect())
+        Ok(v.as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| (c["Kind"].as_u64().unwrap_or(0), c["Path"].as_str().unwrap_or("").to_string()))
+            .collect())
     }
     pub fn delete(&self, what: &str, id: &str) -> Result<()> {
         self.act("DELETE", &format!("/{what}/{}", urlenc(id)), None)

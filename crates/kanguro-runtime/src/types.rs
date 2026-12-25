@@ -38,7 +38,11 @@ impl RestartPolicy {
         let (n, c) = s.split_once(':').unwrap_or((s, ""));
         let p = Self {
             name: if n.is_empty() { "no".into() } else { n.into() },
-            maximum_retry_count: if c.is_empty() { 0 } else { c.parse().map_err(|_| crate::Error::Invalid(format!("invalid restart policy {s:?}: bad retry count")))? },
+            maximum_retry_count: if c.is_empty() {
+                0
+            } else {
+                c.parse().map_err(|_| crate::Error::Invalid(format!("invalid restart policy {s:?}: bad retry count")))?
+            },
         };
         p.validate()?;
         Ok(p)
@@ -50,7 +54,9 @@ impl RestartPolicy {
             ("" | "no" | "always" | "unless-stopped", _) => {
                 Err(crate::Error::Invalid("invalid restart policy: maximum retry count can only be used with 'on-failure'".into()))
             }
-            (n, _) => Err(crate::Error::Invalid(format!("invalid restart policy {n:?}: use no, always, unless-stopped or on-failure[:max-retries]"))),
+            (n, _) => Err(crate::Error::Invalid(format!(
+                "invalid restart policy {n:?}: use no, always, unless-stopped or on-failure[:max-retries]"
+            ))),
         }
     }
     pub fn is_none(&self) -> bool {

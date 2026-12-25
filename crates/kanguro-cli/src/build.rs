@@ -89,7 +89,11 @@ impl Log for TermLog {
 }
 
 pub fn kv(l: &[String]) -> BTreeMap<String, String> {
-    l.iter().filter_map(|s| s.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).or_else(|| std::env::var(s).ok().map(|v| (s.clone(), v)))).collect()
+    l.iter()
+        .filter_map(|s| {
+            s.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).or_else(|| std::env::var(s).ok().map(|v| (s.clone(), v)))
+        })
+        .collect()
 }
 
 /// Ctrl-C stops the step in progress and leaves nothing behind.
@@ -119,7 +123,10 @@ pub fn run(a: BuildArgs) -> Result<i32> {
         let v = match (kv.get("src").or(kv.get("source")), kv.get("env")) {
             (Some(f), _) => std::fs::read(f).map_err(|e| Error::NotFound(format!("secret {id}: {f}: {e}")))?,
             (_, Some(e)) => std::env::var(e).map_err(|_| Error::NotFound(format!("secret {id}: variable {e} is not set")))?.into_bytes(),
-            _ => std::env::var(id).map(String::into_bytes).or_else(|_| std::fs::read(id)).map_err(|_| Error::NotFound(format!("secret {id}: give src=<file> or env=<variable>")))?,
+            _ => std::env::var(id)
+                .map(String::into_bytes)
+                .or_else(|_| std::fs::read(id))
+                .map_err(|_| Error::NotFound(format!("secret {id}: give src=<file> or env=<variable>")))?,
         };
         secrets.insert(id.to_string(), v);
     }
@@ -146,7 +153,11 @@ pub fn run(a: BuildArgs) -> Result<i32> {
         inline,
         tags: a.tag.iter().map(|t| Reference::parse(t)).collect::<Result<_>>()?,
         args: kv(&a.build_arg),
-        labels: a.label.iter().map(|s| s.split_once('=').map(|(x, y)| (x.to_string(), y.to_string())).unwrap_or((s.clone(), String::new()))).collect(),
+        labels: a
+            .label
+            .iter()
+            .map(|s| s.split_once('=').map(|(x, y)| (x.to_string(), y.to_string())).unwrap_or((s.clone(), String::new())))
+            .collect(),
         target: a.target,
         no_cache: a.no_cache,
         pull: a.pull,
@@ -168,7 +179,12 @@ pub fn run(a: BuildArgs) -> Result<i32> {
         println!("{}", i.id);
     } else {
         let tags = e.store.tags_of(&i.id);
-        term::ok(tr!("Built {} in {} s ({})", if tags.is_empty() { i.id.short().to_string() } else { tags.join(", ") }, format!("{:.1}", t0.elapsed().as_secs_f32()), term::size(i.size)));
+        term::ok(tr!(
+            "Built {} in {} s ({})",
+            if tags.is_empty() { i.id.short().to_string() } else { tags.join(", ") },
+            format!("{:.1}", t0.elapsed().as_secs_f32()),
+            term::size(i.size)
+        ));
     }
     Ok(0)
 }

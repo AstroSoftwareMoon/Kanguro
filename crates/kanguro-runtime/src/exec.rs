@@ -59,7 +59,8 @@ impl Engine {
         tweak(&mut r.req);
         r.started = true;
         write_json(&self.paths.exec_file(id), &r)?;
-        let mut c = Conn::open(&self.paths.shim_socket(&r.container_id)).ok_or_else(|| Error::Conflict(format!("container {} is not running", r.container_id)))?;
+        let mut c = Conn::open(&self.paths.shim_socket(&r.container_id))
+            .ok_or_else(|| Error::Conflict(format!("container {} is not running", r.container_id)))?;
         let raw: Vec<i32> = fd.iter().map(|f| f.as_raw_fd()).collect();
         c.send(&Request::Exec(r.req), &raw)?;
         match c.recv()? {
@@ -69,7 +70,8 @@ impl Engine {
     }
     pub fn exec_resize(&self, id: &str, h: u16, w: u16) -> Result<()> {
         let r = self.exec_get(id)?;
-        let mut c = Conn::open(&self.paths.shim_socket(&r.container_id)).ok_or_else(|| Error::Conflict("container is not running".into()))?;
+        let mut c =
+            Conn::open(&self.paths.shim_socket(&r.container_id)).ok_or_else(|| Error::Conflict("container is not running".into()))?;
         c.call(&Request::ExecResize { id: id.into(), h, w }).map(|_| ())
     }
     /// Wait for the end and return the exit code.

@@ -21,7 +21,13 @@ pub struct Pulled {
     pub newer: bool,
 }
 
-pub async fn pull(store: &Store, r: &Reference, platform: Option<Platform>, creds: Option<Credentials>, progress: Arc<dyn Progress>) -> Result<Pulled> {
+pub async fn pull(
+    store: &Store,
+    r: &Reference,
+    platform: Option<Platform>,
+    creds: Option<Credentials>,
+    progress: Arc<dyn Progress>,
+) -> Result<Pulled> {
     let _guard = store.in_use()?;
     let creds = creds.or_else(|| crate::creds::lookup(&r.registry));
     let client = Arc::new(Client::new(creds)?);
@@ -104,7 +110,12 @@ pub async fn pull(store: &Store, r: &Reference, platform: Option<Platform>, cred
             .layers
             .iter()
             .zip(&cfg.rootfs.diff_ids)
-            .map(|(l, d)| LayerRef { diff_id: d.clone(), blob: Some(l.digest.clone()), media_type: l.media_type.clone(), blob_size: l.size })
+            .map(|(l, d)| LayerRef {
+                diff_id: d.clone(),
+                blob: Some(l.digest.clone()),
+                media_type: l.media_type.clone(),
+                blob_size: l.size,
+            })
             .collect(),
         manifest: Some(mdigest),
         size: 0,
@@ -118,7 +129,15 @@ pub async fn pull(store: &Store, r: &Reference, platform: Option<Platform>, cred
     Ok(Pulled { image, digest: top, newer })
 }
 
-async fn layer_task(store: Store, client: Arc<Client>, r: Reference, l: Descriptor, diff: Digest, sem: Arc<Semaphore>, p: Arc<dyn Progress>) -> Result<()> {
+async fn layer_task(
+    store: Store,
+    client: Arc<Client>,
+    r: Reference,
+    l: Descriptor,
+    diff: Digest,
+    sem: Arc<Semaphore>,
+    p: Arc<dyn Progress>,
+) -> Result<()> {
     if l.media_type.contains("foreign") || l.media_type.contains("nondistributable") {
         return Err(Error::Unsupported("image uses non-distributable (Windows) layers".into()));
     }
@@ -284,7 +303,9 @@ pub fn prepare_manifest(store: &Store, img: &Image) -> Result<(Vec<u8>, String, 
 
 pub async fn push(store: &Store, r: &Reference, creds: Option<Credentials>, progress: Arc<dyn Progress>) -> Result<Digest> {
     let _guard = store.in_use()?;
-    let img = store.resolve(&r.to_string()).map_err(|_| Error::NotFound(format!("An image does not exist locally with the tag: {}", r.familiar_name())))?;
+    let img = store
+        .resolve(&r.to_string())
+        .map_err(|_| Error::NotFound(format!("An image does not exist locally with the tag: {}", r.familiar_name())))?;
     let tag = r.tag.clone().ok_or_else(|| Error::Invalid("push needs a tag, not a digest".into()))?;
     progress.status(&format!("The push refers to repository [{}]", r.name()));
     let (s, i) = (store.clone(), img.clone());
