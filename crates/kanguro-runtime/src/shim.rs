@@ -825,16 +825,20 @@ impl Shim {
         Ok(())
     }
 
+    /// Containers that joined a namespace keep it alive: they lose the
+    /// connection (nothing leaks elsewhere) and get it back on the next start.
     fn drop_netns(&self) {
-        // Containers that joined this namespace keep it alive: they lose the
-        // connection (nothing leaks elsewhere) and get it back on the next start.
-        let ns = self.eng.paths.netns(&self.id);
-        let me = format!("container:{}", self.id);
-        let shared = self.eng.containers().unwrap_or_default().iter().any(|o| {
-            let m = o.net_mode();
-            (m == me || m.strip_prefix("container:").is_some_and(|x| self.eng.find(x).is_ok_and(|f| f.id == self.id))) && self.eng.raw_state(&o.id).status.is_up()
+        self.release_netns(&self.id);
+    }
+    /// Remove the namespace of container `id` unless someone still uses it.
+    fn release_netns(&self, id: &str) {
+        let ns = self.eng.paths.netns(id);
+        let users = self.eng.containers().unwrap_or_default();
+        let used = users.iter().filter(|o| o.id != self.id).any(|o| {
+            let owner = o.id == id || o.net_mode().strip_prefix("container:").is_some_and(|x| x == id || users.iter().any(|f| f.id == id && f.name == x));
+            owner && self.eng.raw_state(&o.id).status.is_up()
         });
-        if ns.exists() && !shared {
+        if ns.exists() && !used {
             self.in_host_ns(move || kanguro_net::netns::remove(&ns));
         }
     }
@@ -849,6 +853,10 @@ impl Shim {
                 eprintln!("network cleanup: {e}");
             }
             self.drop_netns();
+        } else if let Some(o) = c.net_mode().strip_prefix("container:") {
+            // The owner may have gone first and left its namespace to us.
+            let id = self.eng.find(o).map(|x| x.id).unwrap_or_else(|_| o.to_string());
+            self.release_netns(&id);
         }
         let _ = cgroup::destroy(&self.eng.cgroup_of(c));
         let _ = fs::remove_dir_all(self.eng.paths.oci_root().join(&self.id));

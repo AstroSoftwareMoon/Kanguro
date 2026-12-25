@@ -11,6 +11,8 @@ profile kanguro-default flags=(attach_disconnected,mediate_deleted) {
   # The supervisor and host tools may signal the container; processes in the
   # container may signal each other.
   signal (receive) peer=unconfined,
+  # The kanguro binary itself, when the rootless profile labels it.
+  signal (receive) peer=kanguro,
   signal (send,receive) peer=kanguro-default,
 
   deny @{PROC}/* w,

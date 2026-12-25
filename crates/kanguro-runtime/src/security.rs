@@ -190,8 +190,8 @@ pub fn ensure_apparmor(run: &std::path::Path) -> Option<String> {
         return None;
     }
     let loaded = || std::fs::read_to_string("/sys/kernel/security/apparmor/profiles").is_ok_and(|p| p.lines().any(|l| l.starts_with("kanguro-default ")));
-    if !loaded() {
-        let f = run.join("apparmor-default");
+    let f = run.join("apparmor-default");
+    if !loaded() || std::fs::read_to_string(&f).is_ok_and(|t| t != APPARMOR_TEXT) {
         std::fs::write(&f, APPARMOR_TEXT).ok()?;
         let out = Command::new("apparmor_parser").arg("-Kr").arg(&f).output();
         if !out.as_ref().is_ok_and(|o| o.status.success()) {

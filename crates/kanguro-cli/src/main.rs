@@ -4,6 +4,7 @@
 mod i18n;
 mod attach;
 mod build;
+mod compose;
 mod containers;
 mod images;
 mod netvol;
@@ -61,6 +62,8 @@ enum Cmd {
     NetVol(netvol::Cmd),
     /// Build an image from a Dockerfile
     Build(build::BuildArgs),
+    /// Run projects described in a Compose file
+    Compose(compose::ComposeArgs),
     /// Run the service that provides the API and starts containers at boot
     Daemon {
         /// Listen on this Unix socket (repeatable)
@@ -193,6 +196,7 @@ fn dispatch(c: Cmd) -> Result<i32> {
         Cmd::Images(c) => images::run(c),
         Cmd::NetVol(c) => netvol::run(c),
         Cmd::Build(a) => build::run(a),
+        Cmd::Compose(a) => compose::run(a),
         Cmd::Daemon { socket, group, no_boot } => kanguro_daemon::run(kanguro_daemon::Options { sockets: socket, group, no_boot }).map(|()| 0),
         Cmd::Completion { shell } => {
             clap_complete::generate(shell, &mut Cli::command(), "kanguro", &mut std::io::stdout());

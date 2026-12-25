@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 kanguro-image.workspace = true
+kanguro-net.workspace = true
 kanguro-runtime.workspace = true
 kanguro-build.workspace = true
 anyhow.workspace = true
