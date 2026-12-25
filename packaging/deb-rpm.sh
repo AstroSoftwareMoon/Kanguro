@@ -26,6 +26,7 @@ POSTINST='if [ -d /run/systemd/system ]; then
 fi
 if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && command -v apparmor_parser >/dev/null; then apparmor_parser -r /etc/apparmor.d/kanguro 2>/dev/null || true; fi'
 PRERM='if [ -d /run/systemd/system ]; then systemctl disable --now kanguro.socket kanguro.service kanguro-containers.service || true; fi
+kanguro __teardown || true
 echo "Containers were stopped. Images, volumes and settings stay in /var/lib/kanguro and /etc/kanguro."'
 
 D=$T/deb; cp -a "$R" "$D"; mkdir -p "$D/DEBIAN"
