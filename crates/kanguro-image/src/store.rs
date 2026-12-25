@@ -303,7 +303,11 @@ impl Store {
 
     /// Find an image by name, digest, full id or unique id prefix.
     pub fn resolve(&self, name: &str) -> Result<Image> {
-        let missing = || Error::NotFound(format!("No such image: {name}"));
+        let missing = || {
+            // Like Docker, say which tag was looked for.
+            let full = Reference::parse(name).ok().filter(|r| r.digest.is_none()).map(|r| r.familiar());
+            Error::NotFound(format!("No such image: {}", full.as_deref().unwrap_or(name)))
+        };
         if let Ok(d) = Digest::parse(name)
             && let Ok(i) = self.image(&d)
         {

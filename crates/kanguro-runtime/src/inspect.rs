@@ -214,7 +214,7 @@ impl Engine {
             "MountLabel": "", "ProcessLabel": "",
             "AppArmorProfile": if crate::security::apparmor_enabled() && !c.host_config.privileged { crate::security::APPARMOR_PROFILE } else { "" },
             "ExecIDs": null,
-            "HostConfig": c.host_config,
+            "HostConfig": host_config(&c),
             "GraphDriver": {"Name": "overlay2", "Data": {"UpperDir": d.join("upper"), "MergedDir": d.join("merged"), "WorkDir": d.join("work"),
                 "LowerDir": c.layers.iter().rev().map(|l| self.store.layer_diff(l).display().to_string()).collect::<Vec<_>>().join(":")}},
             "Mounts": public_mounts(&c),
@@ -396,6 +396,7 @@ pub fn info(e: &Engine) -> Result<Value> {
         "SystemTime": kanguro_image::fsutil::now(),
         "LoggingDriver": "json-file",
         "CgroupDriver": "cgroupfs",
+        "BridgeNfIptables": sysctl("net/bridge/bridge-nf-call-iptables"), "BridgeNfIp6tables": sysctl("net/bridge/bridge-nf-call-ip6tables"),
         "CgroupVersion": if v2 { "2" } else { "1" },
         "KernelVersion": kernel(),
         "OperatingSystem": osv("PRETTY_NAME="),
@@ -464,6 +465,33 @@ pub fn disk_usage(e: &Engine) -> Result<Value> {
 }
 
 /// Does a container match Docker's list filters?
+/// The settings, plus the fields Docker always sends: what applies by default and what
+/// only exists on Windows. Typed clients expect them.
+fn host_config(c: &Container) -> Value {
+    let mut v = json!(c.host_config);
+    let open = c.host_config.privileged || c.host_config.security_opt.iter().flatten().any(|o| o == "systempaths=unconfined");
+    let own = |l: &[&str]| if open { json!(null) } else { json!(l) };
+    for (k, x) in [
+        ("MaskedPaths", own(crate::security::MASKED)),
+        ("ReadonlyPaths", own(crate::security::READONLY)),
+        ("Cgroup", json!("")),
+        ("ConsoleSize", json!([0, 0])),
+        ("CpuCount", json!(0)),
+        ("CpuPercent", json!(0)),
+        ("IOMaximumBandwidth", json!(0)),
+        ("IOMaximumIOps", json!(0)),
+        ("Isolation", json!("")),
+    ] {
+        if v[k].is_null() {
+            v[k] = x;
+        }
+    }
+    v
+}
+fn sysctl(k: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/sys/{k}")).is_ok_and(|s| s.trim() == "1")
+}
+
 pub fn matches(e: &Engine, c: &Container, s: &State, filters: &[(String, String)]) -> bool {
     let mut by: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (k, v) in filters {
@@ -508,6 +536,8 @@ pub fn matches(e: &Engine, c: &Container, s: &State, filters: &[(String, String)
                 s.ports.iter().any(|x| x.host_port.to_string() == p)
                     || c.config.exposed_ports.keys().any(|k| k.split('/').next() == Some(p))
             }),
+            "before" => any(&|v| e.find(v).is_ok_and(|o| c.created < o.created)),
+            "since" => any(&|v| e.find(v).is_ok_and(|o| c.created > o.created)),
             _ => true,
         }
     })

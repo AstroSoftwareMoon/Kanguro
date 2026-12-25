@@ -1,6 +1,6 @@
 //! `/containers`, `/exec` and `/commit`.
 
-use crate::http::{BodyWriter, Req, Resp, blocking, empty, full, hijack, json, resp, stream, stream_with};
+use crate::http::{BodyWriter, Prune, Req, Resp, blocking, empty, full, hijack, json, resp, stream, stream_with};
 use base64::Engine as _;
 use bytes::Bytes;
 use kanguro_image::{ContainerConfig, Reference};
@@ -15,7 +15,7 @@ use serde_json::{Value, json as j};
 use std::time::Duration;
 
 pub async fn list(e: Engine, r: Req) -> Result<Resp> {
-    let f = r.filters()?;
+    let f = r.filters(&["ancestor", "before", "expose", "exited", "health", "id", "isolation", "is-task", "label", "name", "network", "publish", "since", "status", "volume"])?;
     let all = r.flag("all") || f.iter().any(|(k, _)| k == "status" || k == "exited");
     let limit = r.num("limit")?.filter(|n| *n > 0);
     let size = r.flag("size");
@@ -59,12 +59,12 @@ pub async fn remove(e: Engine, r: Req, id: &str) -> Result<Resp> {
 }
 
 pub async fn prune(e: Engine, r: Req) -> Result<Resp> {
-    let f = r.filters()?;
+    let f = Prune::new(&r.filters(Prune::FILTERS)?)?;
     let v = blocking(move || {
         let (mut out, mut n) = (Vec::new(), 0);
         for c in e.containers()? {
             let s = e.state(&c.id);
-            if matches!(s.status, Status::Exited | Status::Created | Status::Dead) && matches(&e, &c, &s, &f) {
+            if matches!(s.status, Status::Exited | Status::Created | Status::Dead) && f.takes(&c.config.labels, Some(&c.created)) {
                 n += kanguro_image::fsutil::dir_size(&e.paths.container(&c.id));
                 e.remove(&c.id, false, false)?;
                 out.push(c.id);
@@ -152,6 +152,8 @@ fn borrow(f: &i32) -> std::os::fd::BorrowedFd<'_> {
     unsafe { std::os::fd::BorrowedFd::borrow_raw(*f) }
 }
 
+/// Without an upgrade, Docker always answers attach and exec with this type.
+const RAW: &str = "application/vnd.docker.raw-stream";
 fn log_ctype(tty: bool, v: (u32, u32)) -> &'static str {
     if tty || v < (1, 42) { "application/vnd.docker.raw-stream" } else { "application/vnd.docker.multiplexed-stream" }
 }
@@ -171,7 +173,7 @@ fn timestamp(s: Option<&str>) -> Option<kanguro_image::time::Time> {
 pub async fn logs(e: Engine, r: Req, id: &str) -> Result<Resp> {
     let id = id.to_string();
     if !r.flag("stdout") && !r.flag("stderr") {
-        return Err(Error::Invalid("Bad parameters: you must choose at least one stream".into()));
+        return Err(Error::Invalid("must specify at least one of 'stdout' or 'stderr'".into()));
     }
     let tail = match r.q("tail") {
         None | Some("" | "all") => None,
@@ -366,7 +368,7 @@ pub async fn attach(e: Engine, r: Req, id: &str) -> Result<Resp> {
     blocking(move || slot.hand_over(theirs.into(), vec![])).await?;
     let (tx, body) = stream();
     pump(mine, tx)?;
-    Ok(resp(200, log_ctype(c.config.tty, r.version), body))
+    Ok(resp(200, RAW, body))
 }
 fn pump(s: std::os::unix::net::UnixStream, tx: crate::http::Tx) -> Result<()> {
     s.set_nonblocking(true)?;
@@ -468,7 +470,7 @@ pub async fn exec_start(e: Engine, mut r: Req, id: &str) -> Result<Resp> {
     let (tx, body) = stream();
     pump(mine, tx)?;
     tokio::spawn(blocking(move || e.exec_start(&id, Some(theirs.into()), |q| (q.stdin, q.size) = (false, size))));
-    Ok(resp(200, log_ctype(tty, r.version), body))
+    Ok(resp(200, RAW, body))
 }
 
 pub async fn exec_resize(e: Engine, r: Req, id: &str) -> Result<Resp> {

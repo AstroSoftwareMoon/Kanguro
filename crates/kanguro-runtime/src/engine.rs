@@ -650,7 +650,7 @@ impl Engine {
         if st.status.is_up() || st.status == Status::Restarting {
             if !force {
                 return Err(Error::Conflict(format!(
-                    "cannot remove container \"/{}\": container is {}: stop the container before removing or force remove",
+                    "cannot remove container \"{}\": container is {}: stop the container before removing or force remove",
                     c.name,
                     st.status.as_str()
                 )));

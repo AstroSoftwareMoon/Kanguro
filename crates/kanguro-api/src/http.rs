@@ -5,6 +5,7 @@ use http_body_util::{BodyExt, Full, Limited, combinators::UnsyncBoxBody};
 use hyper::body::{Frame, Incoming};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
+use kanguro_image::time::Time;
 use kanguro_runtime::inspect::{API_VERSION, MIN_API_VERSION};
 use kanguro_runtime::{Engine, Error, Result};
 use serde::Serialize;
@@ -113,11 +114,16 @@ impl Req {
         self.inner.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("")
     }
     /// `filters={"label":["a=b"]}` or the older `{"label":{"a=b":true}}`.
-    pub fn filters(&self) -> Result<Vec<(String, String)>> {
+    /// Filters of a list or prune request. One that is not in `known` is an error:
+    /// ignoring it would list, or delete, more than was asked.
+    pub fn filters(&self, known: &[&str]) -> Result<Vec<(String, String)>> {
         let Some(f) = self.q("filters").filter(|f| !f.is_empty()) else { return Ok(vec![]) };
         let m: BTreeMap<String, Value> = serde_json::from_str(f).map_err(|_| Error::Invalid(format!("invalid filters: {f}")))?;
         let mut out = Vec::new();
         for (k, v) in m {
+            if !known.contains(&k.as_str()) {
+                return Err(Error::Invalid(format!("invalid filter '{k}'")));
+            }
             match v {
                 Value::Array(a) => out.extend(a.into_iter().filter_map(|x| x.as_str().map(|x| (k.clone(), x.to_string())))),
                 Value::Object(o) => out.extend(o.into_iter().filter(|(_, on)| on != &json!(false)).map(|(x, _)| (k.clone(), x))),
@@ -271,6 +277,48 @@ pub async fn serve_connection(e: Engine, io: UnixStream) {
     }
 }
 
+/// `label`, `label!` and `until`, shared by every prune request.
+#[derive(Default)]
+pub struct Prune {
+    with: Vec<String>,
+    without: Vec<String>,
+    until: Option<Time>,
+}
+impl Prune {
+    pub const FILTERS: &[&str] = &["label", "label!", "until", "dangling", "all"];
+    pub fn new(f: &[(String, String)]) -> Result<Self> {
+        let mut p = Self::default();
+        for (k, v) in f {
+            match k.as_str() {
+                "label" => p.with.push(v.clone()),
+                "label!" => p.without.push(v.clone()),
+                "until" => p.until = Some(moment(v)?),
+                _ => {}
+            }
+        }
+        Ok(p)
+    }
+    pub fn takes(&self, labels: &BTreeMap<String, String>, created: Option<&str>) -> bool {
+        let has = |l: &String| l.split_once('=').map_or(labels.contains_key(l), |(k, v)| labels.get(k).is_some_and(|x| x == v));
+        let old = match (self.until, created) {
+            (None, _) => true,
+            // Without a date nobody can say it is old enough.
+            (Some(u), c) => c.and_then(Time::parse).is_some_and(|c| c <= u),
+        };
+        old && self.with.iter().all(has) && !self.without.iter().any(has)
+    }
+}
+/// `24h`, a Unix time or an RFC 3339 date.
+pub fn moment(s: &str) -> Result<Time> {
+    if let Some(t) = Time::parse(s).or_else(|| Time::parse_date(s)) {
+        return Ok(t);
+    }
+    if let Ok(n) = s.parse::<i64>() {
+        return Time::from_unix(n, 0).ok_or_else(|| Error::Invalid(format!("invalid time {s:?}")));
+    }
+    Ok(Time::now().before(kanguro_runtime::spec::parse_duration(s)?))
+}
+
 /// The client's socket, and input that arrived before the upgrade finished.
 pub type Upgraded = (OwnedFd, Vec<u8>);
 
@@ -296,6 +344,19 @@ pub fn hijack(req: Request<Incoming>, tty: bool, version: (u32, u32)) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prune_never_takes_more_than_asked() {
+        let f = |v: &[(&str, &str)]| Prune::new(&v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>()).unwrap();
+        let l: BTreeMap<String, String> = [("a".to_string(), "1".to_string())].into();
+        let (old, new) = ("2020-01-01T00:00:00Z", Time::now().to_string());
+        assert!(f(&[]).takes(&l, None));
+        assert!(f(&[("label", "a")]).takes(&l, None) && f(&[("label", "a=1")]).takes(&l, None));
+        assert!(!f(&[("label", "a=2")]).takes(&l, None) && !f(&[("label", "a"), ("label", "b")]).takes(&l, None));
+        assert!(!f(&[("label!", "a")]).takes(&l, None) && f(&[("label!", "b")]).takes(&l, None));
+        assert!(f(&[("until", "24h")]).takes(&l, Some(old)) && !f(&[("until", "24h")]).takes(&l, Some(&new)));
+        assert!(!f(&[("until", "24h")]).takes(&l, None), "without a date it stays");
+        assert!(Prune::new(&[("until".into(), "whenever".into())]).is_err());
+    }
     #[test]
     fn url_decoding() {
         assert_eq!(decode("a%20b+c%2Fd"), "a b c/d");

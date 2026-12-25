@@ -67,7 +67,7 @@ async fn route(e: Engine, r: Req) -> Result<Resp> {
 
         ("GET", ["networks"]) => system::networks(e, r).await,
         ("POST", ["networks", "create"]) => system::network_create(e, r).await,
-        ("POST", ["networks", "prune"]) => system::network_prune(e).await,
+        ("POST", ["networks", "prune"]) => system::network_prune(e, r).await,
         ("GET", ["networks", id]) => system::network_inspect(e, id).await,
         ("DELETE", ["networks", id]) => system::network_remove(e, id).await,
         ("POST", ["networks", id, "connect"]) => system::network_connect(e, r, id, true).await,

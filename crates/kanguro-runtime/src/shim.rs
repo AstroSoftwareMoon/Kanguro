@@ -1224,7 +1224,7 @@ impl Shim {
         let st = self.st.borrow().status;
         match (st, on) {
             (Status::Running, true) | (Status::Paused, false) => {}
-            (Status::Paused, true) => return Err(Error::Conflict(format!("container {} is already paused", c.name))),
+            (Status::Paused, true) => return Err(Error::Conflict(format!("container {} is already paused", c.id))),
             _ => return Err(Error::Conflict(format!("container {} is not {}", c.name, if on { "running" } else { "paused" }))),
         }
         cgroup::freeze(&self.eng.cgroup_of(&c), on)?;

@@ -1,6 +1,6 @@
 //! System, events, networks and volumes.
 
-use crate::http::{Req, Resp, blocking, empty, full, json, resp, stream};
+use crate::http::{Prune, Req, Resp, blocking, empty, full, json, resp, stream};
 use kanguro_image::creds::Credentials;
 use kanguro_net::{CreateNetwork, Ipam};
 use kanguro_runtime::inspect::{disk_usage, info as engine_info};
@@ -43,7 +43,7 @@ fn nanos(s: Option<&str>) -> Option<i64> {
     Some(a.parse::<i64>().ok()? * 1_000_000_000 + frac.parse::<i64>().ok()?)
 }
 pub async fn events(e: Engine, r: Req) -> Result<Resp> {
-    let (since, until, f) = (nanos(r.q("since")), nanos(r.q("until")), r.filters()?);
+    let (since, until, f) = (nanos(r.q("since")), nanos(r.q("until")), r.filters(&["config", "container", "daemon", "event", "image", "label", "network", "node", "plugin", "scope", "secret", "service", "type", "volume"])?);
     let mut t = ev::Tail::new(&e.paths, since.is_some());
     let (tx, body) = stream();
     tokio::spawn(async move {
@@ -72,7 +72,7 @@ pub async fn events(e: Engine, r: Req) -> Result<Resp> {
 // --- networks ------------------------------------------------------------------
 
 pub async fn networks(e: Engine, r: Req) -> Result<Resp> {
-    let f = r.filters()?;
+    let f = r.filters(&["dangling", "driver", "id", "label", "name", "scope", "type"])?;
     let v = blocking(move || {
         Ok(e.nets
             .list()?
@@ -174,12 +174,13 @@ pub async fn network_connect(e: Engine, r: Req, id: &str, on: bool) -> Result<Re
     .await?;
     empty(200)
 }
-pub async fn network_prune(e: Engine) -> Result<Resp> {
+pub async fn network_prune(e: Engine, r: Req) -> Result<Resp> {
+    let f = Prune::new(&r.filters(Prune::FILTERS)?)?;
     let v = blocking(move || {
         let used: Vec<String> = e.containers()?.into_iter().flat_map(|c| c.networks.into_keys()).collect();
         let mut out = Vec::new();
         for n in e.nets.list()? {
-            if n.is_bridge() && n.name != "bridge" && !used.contains(&n.name) && e.nets.state(&n.id).endpoints.is_empty() {
+            if n.is_bridge() && n.name != "bridge" && !used.contains(&n.name) && f.takes(&n.labels, Some(&n.created)) && e.nets.state(&n.id).endpoints.is_empty() {
                 e.nets.remove(&n.id)?;
                 out.push(n.name);
             }
@@ -193,7 +194,7 @@ pub async fn network_prune(e: Engine) -> Result<Resp> {
 // --- volumes --------------------------------------------------------------------
 
 pub async fn volumes(e: Engine, r: Req) -> Result<Resp> {
-    let f = r.filters()?;
+    let f = r.filters(&["dangling", "driver", "label", "name"])?;
     let v = blocking(move || {
         Ok(e.volumes
             .list()?
@@ -248,11 +249,13 @@ pub async fn volume_remove(e: Engine, r: Req, n: &str) -> Result<Resp> {
 }
 pub async fn volume_prune(e: Engine, r: Req) -> Result<Resp> {
     // Since API 1.42 only anonymous volumes are pruned unless `all` is given.
-    let all = r.version < (1, 42) || r.filters()?.iter().any(|(k, v)| k == "all" && !matches!(v.as_str(), "false" | "0"));
+    let f = r.filters(Prune::FILTERS)?;
+    let all = r.version < (1, 42) || f.iter().any(|(k, v)| k == "all" && !matches!(v.as_str(), "false" | "0"));
+    let f = Prune::new(&f)?;
     let v = blocking(move || {
         let (mut out, mut n) = (Vec::new(), 0);
         for x in e.volumes.list()? {
-            if (all || x.is_anonymous()) && e.volume_users(&x.name).is_empty() {
+            if (all || x.is_anonymous()) && f.takes(x.labels.as_ref().unwrap_or(&StrMap::new()), Some(&x.created_at)) && e.volume_users(&x.name).is_empty() {
                 n += kanguro_image::fsutil::dir_size(&e.volumes.data(&x.name));
                 e.remove_volume(&x.name, false)?;
                 out.push(x.name);

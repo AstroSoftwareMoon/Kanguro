@@ -1,7 +1,7 @@
 //! `/images`, `/distribution` and `/build`.
 
 use crate::containers::tar_stream;
-use crate::http::{Req, Resp, Tx, blocking, json, resp, stream_with};
+use crate::http::{Prune, Req, Resp, Tx, blocking, json, resp, stream_with};
 use kanguro_image::creds::Credentials;
 use kanguro_image::registry::{Client, Platform};
 use kanguro_image::{Progress, Reference};
@@ -86,7 +86,7 @@ where
 }
 
 pub async fn list(e: Engine, r: Req) -> Result<Resp> {
-    let mut f = r.filters()?;
+    let mut f = r.filters(&["before", "dangling", "label", "reference", "since", "until"])?;
     f.extend(r.q("filter").map(|x| ("reference".to_string(), x.to_string())));
     let all = r.flag("all");
     let v = blocking(move || {
@@ -253,11 +253,17 @@ pub async fn remove(e: Engine, r: Req, name: String) -> Result<Resp> {
 
 pub async fn prune(e: Engine, r: Req) -> Result<Resp> {
     // `dangling=false` asks for every unused image.
-    let all = r.filters()?.iter().any(|(k, v)| k == "dangling" && matches!(v.as_str(), "false" | "0"));
+    let f = r.filters(Prune::FILTERS)?;
+    let all = f.iter().any(|(k, v)| k == "dangling" && matches!(v.as_str(), "false" | "0"));
+    let f = Prune::new(&f)?;
     let v = blocking(move || {
         let mut out = Vec::new();
         let before = kanguro_image::fsutil::free_space(&e.store.root);
         for i in e.store.images()? {
+            let c = e.store.config(&i.id)?;
+            if !f.takes(&c.config.labels, c.created.as_deref()) {
+                continue;
+            }
             if (all || e.store.tags_of(&i.id).is_empty()) && e.image_user(&i.id).is_none() {
                 let (u, d) = e.store.remove(i.id.hex(), true, |id| e.image_user(id))?;
                 out.extend(u.into_iter().map(|x| j!({"Untagged": x})));
