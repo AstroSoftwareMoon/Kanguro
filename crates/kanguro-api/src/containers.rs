@@ -15,7 +15,23 @@ use serde_json::{Value, json as j};
 use std::time::Duration;
 
 pub async fn list(e: Engine, r: Req) -> Result<Resp> {
-    let f = r.filters(&["ancestor", "before", "expose", "exited", "health", "id", "isolation", "is-task", "label", "name", "network", "publish", "since", "status", "volume"])?;
+    let f = r.filters(&[
+        "ancestor",
+        "before",
+        "expose",
+        "exited",
+        "health",
+        "id",
+        "isolation",
+        "is-task",
+        "label",
+        "name",
+        "network",
+        "publish",
+        "since",
+        "status",
+        "volume",
+    ])?;
     let all = r.flag("all") || f.iter().any(|(k, _)| k == "status" || k == "exited");
     let limit = r.num("limit")?.filter(|n| *n > 0);
     let size = r.flag("size");

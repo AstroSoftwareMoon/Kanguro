@@ -43,7 +43,26 @@ fn nanos(s: Option<&str>) -> Option<i64> {
     Some(a.parse::<i64>().ok()? * 1_000_000_000 + frac.parse::<i64>().ok()?)
 }
 pub async fn events(e: Engine, r: Req) -> Result<Resp> {
-    let (since, until, f) = (nanos(r.q("since")), nanos(r.q("until")), r.filters(&["config", "container", "daemon", "event", "image", "label", "network", "node", "plugin", "scope", "secret", "service", "type", "volume"])?);
+    let (since, until, f) = (
+        nanos(r.q("since")),
+        nanos(r.q("until")),
+        r.filters(&[
+            "config",
+            "container",
+            "daemon",
+            "event",
+            "image",
+            "label",
+            "network",
+            "node",
+            "plugin",
+            "scope",
+            "secret",
+            "service",
+            "type",
+            "volume",
+        ])?,
+    );
     let mut t = ev::Tail::new(&e.paths, since.is_some());
     let (tx, body) = stream();
     tokio::spawn(async move {
@@ -180,7 +199,12 @@ pub async fn network_prune(e: Engine, r: Req) -> Result<Resp> {
         let used: Vec<String> = e.containers()?.into_iter().flat_map(|c| c.networks.into_keys()).collect();
         let mut out = Vec::new();
         for n in e.nets.list()? {
-            if n.is_bridge() && n.name != "bridge" && !used.contains(&n.name) && f.takes(&n.labels, Some(&n.created)) && e.nets.state(&n.id).endpoints.is_empty() {
+            if n.is_bridge()
+                && n.name != "bridge"
+                && !used.contains(&n.name)
+                && f.takes(&n.labels, Some(&n.created))
+                && e.nets.state(&n.id).endpoints.is_empty()
+            {
                 e.nets.remove(&n.id)?;
                 out.push(n.name);
             }
@@ -255,7 +279,10 @@ pub async fn volume_prune(e: Engine, r: Req) -> Result<Resp> {
     let v = blocking(move || {
         let (mut out, mut n) = (Vec::new(), 0);
         for x in e.volumes.list()? {
-            if (all || x.is_anonymous()) && f.takes(x.labels.as_ref().unwrap_or(&StrMap::new()), Some(&x.created_at)) && e.volume_users(&x.name).is_empty() {
+            if (all || x.is_anonymous())
+                && f.takes(x.labels.as_ref().unwrap_or(&StrMap::new()), Some(&x.created_at))
+                && e.volume_users(&x.name).is_empty()
+            {
                 n += kanguro_image::fsutil::dir_size(&e.volumes.data(&x.name));
                 e.remove_volume(&x.name, false)?;
                 out.push(x.name);

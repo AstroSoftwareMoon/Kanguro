@@ -201,7 +201,7 @@ pub fn run(e: &Engine, d: &Docker, plan: &Plan, o: &Options, ui: &dyn Ui) -> Res
         }
     }
     if let Some(w) = &plan.wings {
-        match crate::wings::to_kanguro(e, d, plan, &mut j, w, ui) {
+        match crate::wings::to_kanguro(e, d, plan, &mut j, w, o.patience, ui) {
             Ok(ms) => out.moved.push(("pterodactyl".into(), ms)),
             Err(x) => {
                 ui.warn(msg!("Pterodactyl: {}. Wings goes back to Docker", x));

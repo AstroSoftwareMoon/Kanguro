@@ -118,7 +118,8 @@ fn stop_servers(api: &Api, running: &[String], ui: &dyn Ui) -> Result<()> {
     }
     Ok(())
 }
-fn start_servers(api: &Api, running: &[String], ui: &dyn Ui) -> Result<()> {
+/// `patience`: seconds a server may stay stopped after being told to start.
+fn start_servers(api: &Api, running: &[String], patience: u64, ui: &dyn Ui) -> Result<()> {
     for s in running {
         if api.state(s).is_ok_and(|x| x == "offline") {
             api.power(s, "start")?;
@@ -135,18 +136,20 @@ fn start_servers(api: &Api, running: &[String], ui: &dyn Ui) -> Result<()> {
                     ui.info(msg!("server {} is still loading", s));
                     break;
                 }
-                "offline" if t0.elapsed() > Duration::from_secs(45) => return Err(Error::Other(format!("server {s} does not start"))),
+                "offline" if t0.elapsed() > Duration::from_secs(patience.max(45)) => {
+                    return Err(Error::Other(format!("server {s} does not start")));
+                }
                 _ => std::thread::sleep(Duration::from_millis(500)),
             }
-            if t0.elapsed() > Duration::from_secs(300) {
-                return Err(Error::Other(format!("server {s} did not start in five minutes")));
+            if t0.elapsed() > Duration::from_secs(300 + patience) {
+                return Err(Error::Other(format!("server {s} did not start in {} s", 300 + patience)));
             }
         }
     }
     Ok(())
 }
 
-pub fn to_kanguro(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, w: &Wings, ui: &dyn Ui) -> Result<u64> {
+pub fn to_kanguro(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, w: &Wings, patience: u64, ui: &dyn Ui) -> Result<u64> {
     let api = Api::from_config(&w.config)?;
     let running: Vec<String> =
         if w.active { api.servers()?.into_iter().filter(|(_, s)| s != "offline").map(|x| x.0).collect() } else { vec![] };
@@ -187,8 +190,8 @@ pub fn to_kanguro(e: &Engine, d: &Docker, plan: &Plan, j: &mut Journal, w: &Wing
     systemctl(&["daemon-reload"])?;
     if w.active {
         systemctl(&["start", &w.unit])?;
-        api.wait_ready(60)?;
-        start_servers(&api, &running, ui)?;
+        api.wait_ready(patience.max(60))?;
+        start_servers(&api, &running, patience, ui)?;
     }
     let ms = t0.elapsed().as_millis() as u64;
     if let Some(x) = &mut j.wings {
@@ -222,8 +225,8 @@ pub fn to_docker(e: &Engine, j: &mut Journal, phase: Phase, ui: &dyn Ui) -> Resu
     systemctl(&["daemon-reload"])?;
     if x.wings.active {
         systemctl(&["start", &x.wings.unit])?;
-        api.wait_ready(60)?;
-        start_servers(&api, &running, ui)?;
+        api.wait_ready(300)?;
+        start_servers(&api, &running, 120, ui)?;
     }
     if let Some(w) = &mut j.wings {
         (w.phase, w.finished) = (phase, Some(kanguro_image::fsutil::now()));
