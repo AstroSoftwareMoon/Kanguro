@@ -95,14 +95,15 @@ pub fn render(nets: &[(Network, Vec<Endpoint>)]) -> String {
         s.push_str("  }\n");
     }
     let dnat = "    fib daddr type local dnat ip to ip daddr . meta l4proto . th dport map @dnat4\n    fib daddr type local dnat ip to meta l4proto . th dport map @dnat4_any\n    fib daddr type local dnat ip6 to ip6 daddr . meta l4proto . th dport map @dnat6\n    fib daddr type local dnat ip6 to meta l4proto . th dport map @dnat6_any\n";
-    let _ = write!(s, "  chain prerouting {{\n    type nat hook prerouting priority dstnat; policy accept;\n{dnat}  }}\n");
+    // Priorities as numbers: old versions (Ubuntu 22.04) know the names in some chains only.
+    let _ = write!(s, "  chain prerouting {{\n    type nat hook prerouting priority -100; policy accept;\n{dnat}  }}\n");
     // Loopback stays with the forwarder, which needs no route_localnet.
     let _ = write!(
         s,
-        "  chain output {{\n    type nat hook output priority dstnat; policy accept;\n    ip daddr 127.0.0.0/8 return\n    ip6 daddr ::1 return\n{dnat}  }}\n"
+        "  chain output {{\n    type nat hook output priority -100; policy accept;\n    ip daddr 127.0.0.0/8 return\n    ip6 daddr ::1 return\n{dnat}  }}\n"
     );
-    let _ = write!(s, "  chain postrouting {{\n    type nat hook postrouting priority srcnat; policy accept;\n{post}  }}\n");
-    let _ = write!(s, "  chain forward {{\n    type filter hook forward priority filter; policy accept;\n{fwd}  }}\n}}\n");
+    let _ = write!(s, "  chain postrouting {{\n    type nat hook postrouting priority 100; policy accept;\n{post}  }}\n");
+    let _ = write!(s, "  chain forward {{\n    type filter hook forward priority 0; policy accept;\n{fwd}  }}\n}}\n");
     s
 }
 
