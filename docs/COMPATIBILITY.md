@@ -44,7 +44,7 @@ reported as such, crash detection, full disk, backups, reinstallation, SFTP, thr
 | ❓ | Paper: **not tested**, its download site is blocked in the test network |
 | ❓ | A Steam egg: **not tested**, same reason |
 | ❓ | Transfer between two nodes: **not tested** |
-| ❓ | 20 servers for 24 hours: **not done** |
+| ⚠️ | 20 servers at once: tested for **12 minutes**, not for 24 hours, with commands to all of them every 5 seconds and a restart every 15. Memory and open files of Kanguro did not grow. It found a real leak (connections of closed statistics streams), which was fixed |
 
 ## Moving from Docker
 
@@ -102,10 +102,11 @@ health checks, replicas, secrets, configs, `watch`, `config`. Not supported: `de
 
 ## Systems
 
-| | |
-|---|---|
-| ✅ | Ubuntu 24.04, x86-64 |
-| ❓ | Ubuntu 22.04, Debian 12, Linux Mint 21 and 22: **not tested**. The release binary is built for their C library |
-@@ARM@@
-| ⚠️ | Windows: `kanguro.exe` compiles and passes its tests on a real Windows machine in continuous integration, with a simulated WSL. The Linux side was tested in a container. **Nobody has started a container from Windows yet** |
-| ❓ | macOS: experimental, compiles, **nobody has run it** |
+| | | |
+|---|---|---|
+| ✅ | Ubuntu 24.04, x86-64 | By every suite here, in a virtual machine and on GitHub's runners |
+| ✅ | Ubuntu 22.04, x86-64 | Every end-to-end suite, and moving the machine's Docker and back, on GitHub's runners |
+| ❓ | Debian 12 and 13, Linux Mint 21 and 22 | The release binary starts on Debian's system libraries. **Not tested as a host**. Mint is based on the Ubuntu versions above |
+| ✅ | Ubuntu 24.04, ARM64 | All the end-to-end suites, and moving the Docker of the machine and back, on GitHub's runners |
+| ⚠️ | Windows | `kanguro.exe` compiles and passes its tests on a real Windows machine in continuous integration, with a simulated WSL. The Linux side was tested in a container. **Nobody has started a container from Windows yet** |
+| ❓ | macOS | experimental, compiles, **nobody has run it** |

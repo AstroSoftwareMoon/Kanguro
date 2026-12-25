@@ -37,7 +37,7 @@ In order of importance:
 2. **Hardware transcoding** and CDI with a real graphics card.
 3. **Pterodactyl:** Paper and Steam eggs, transfer between nodes, 20 servers for 24 hours.
 4. **aMule** against the real network: high ID and Kad.
-5. **Debian and Linux Mint** as hosts, Ubuntu 22.04 as a host outside CI.
+5. **Debian and Linux Mint** as hosts.
 6. **Reflinks** on Btrfs or XFS.
 7. **SELinux** labels, cosign signatures, multi-platform builds in one command.
 8. **macOS** on a Mac.
