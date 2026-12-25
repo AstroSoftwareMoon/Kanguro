@@ -57,7 +57,8 @@ impl Paths {
         self.root.join("containers").join(id)
     }
     pub fn shim_socket(&self, id: &str) -> PathBuf {
-        self.run.join("shims").join(format!("{id}.sock"))
+        // Half the id: long runtime paths must still fit in a socket address.
+        self.run.join("shims").join(format!("{}.sock", &id[..32.min(id.len())]))
     }
     pub fn netns(&self, id: &str) -> PathBuf {
         self.run.join("netns").join(id)

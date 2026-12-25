@@ -38,6 +38,28 @@ impl Executor for Exec {
     }
 }
 
+/// Replace our own command line, which would show host paths inside the
+/// container, with a plain name.
+fn hide_command_line() {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    let f: Vec<usize> = stat.rsplit(')').next().unwrap_or("").split_whitespace().skip(1).map(|x| x.parse().unwrap_or(0)).collect();
+    // Fields 48 and 49 (arg_start, arg_end), counted after "pid (comm) state".
+    if let (Some(&a), Some(&b)) = (f.get(44), f.get(45))
+        && b > a
+        && b - a < 1 << 20
+    {
+        let name = b"kanguro-init";
+        // SAFETY: the kernel reports the exact bounds of our writable argv area;
+        // nothing reads the original arguments after this point.
+        let args = unsafe { std::slice::from_raw_parts_mut(a as *mut u8, b - a) };
+        args.fill(0);
+        let n = name.len().min(args.len());
+        args[..n].copy_from_slice(&name[..n]);
+    }
+    // SAFETY: prctl copies at most 16 bytes from a static string.
+    unsafe { libc::prctl(libc::PR_SET_NAME, c"kanguro-init".as_ptr()) };
+}
+
 /// PID 1: starts the real command, reaps zombies and forwards signals. Living in
 /// this process means no helper binary has to be mounted into the container.
 fn run_init(spec: &Spec) -> Result<(), ExecutorError> {
@@ -60,6 +82,7 @@ fn run_init(spec: &Spec) -> Result<(), ExecutorError> {
             // /proc/1/exe (see CVE-2019-5736).
             // SAFETY: plain prctl with integer arguments.
             unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) };
+            hide_command_line();
             for fd in 0..3 {
                 // SAFETY: descriptors 0-2 belong to the child from now on.
                 unsafe { libc::close(fd) };

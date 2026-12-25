@@ -67,7 +67,12 @@ fn compile(rules: &[Value]) -> Result<Vec<Insn>> {
                 x.off = (len - i - 1) as i16;
             }
         }
+        let catch_all = !b.iter().any(|x| matches!(x.code, JNE_K | JNE_X));
         p.extend(b);
+        if catch_all {
+            // Nothing after this can run, and the verifier rejects dead code.
+            return Ok(p);
+        }
     }
     p.push(insn(MOV_K, 0, 0, 0, 0));
     p.push(insn(EXIT, 0, 0, 0, 0));
@@ -170,6 +175,7 @@ mod tests {
             json!({"allow": true, "type": "c", "major": 136, "access": "rw"}),
         ])
         .unwrap();
+        assert_eq!(p.iter().filter(|i| i.code == EXIT).count(), 5, "no code after the catch-all rule");
         let (b, c) = (1, 2);
         assert_eq!(run(&p, c, 2 | 4, 1, 3), 1, "/dev/null");
         assert_eq!(run(&p, b, 2, 8, 0), 0, "/dev/sda read must be denied");

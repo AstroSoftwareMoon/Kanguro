@@ -643,7 +643,8 @@ impl Engine {
         let _ = fs::rename(&d, &trash);
         remove_tree(&trash)?;
         remove_tree(&d)?;
-        for s in ["sock", "lock", "spawn"] {
+        let _ = fs::remove_file(self.paths.shim_socket(&c.id));
+        for s in ["lock", "spawn"] {
             let _ = fs::remove_file(self.paths.run.join("shims").join(format!("{}.{s}", c.id)));
         }
         let netns = self.paths.netns(&c.id);

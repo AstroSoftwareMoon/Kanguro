@@ -882,7 +882,8 @@ impl Shim {
             return Ok(());
         }
         let m = fs::read_to_string(&log).unwrap_or_default();
-        Err(Error::Invalid(if m.is_empty() { format!("the OCI runtime ended with {st}") } else { explain_oci(&m) }))
+        self.reap_strays();
+        Err(Error::Invalid(if m.is_empty() { format!("the OCI runtime ended with {st}") } else { explain_oci(&m, &self.dir.join("merged")) }))
     }
 
     async fn start_process(self: &Rc<Self>, c: &Container, env: &Environment) -> Result<Proc> {
@@ -987,7 +988,10 @@ impl Shim {
         if tty {
             let p = bundle.join(sock);
             let _ = fs::remove_file(&p);
-            let l = StdListener::bind(&p).ctx("console socket")?;
+            // Socket addresses are limited to 107 bytes; going through a
+            // directory descriptor makes the length irrelevant.
+            let dir = File::open(bundle)?;
+            let l = StdListener::bind(format!("/proc/self/fd/{}/{sock}", dir.as_raw_fd())).ctx("console socket")?;
             return Ok(Io { child: Some([Stdio::null(), Stdio::null(), Stdio::null()]), console: Some(l), want_stdin: stdin, ..Default::default() });
         }
         use nix::fcntl::OFlag;
@@ -1558,11 +1562,12 @@ pub fn health_config(c: &Container) -> Option<kanguro_image::HealthConfig> {
 }
 
 /// libcontainer's errors are nested and technical; keep the useful part.
-fn explain_oci(m: &str) -> String {
+fn explain_oci(m: &str, rootfs: &Path) -> String {
     let m = m.trim();
     if let Some(i) = m.find("executable '") {
         let exe = m[i + 12..].split('\'').next().unwrap_or("");
-        if m.contains("does not have the correct permission") {
+        let is_file = exe.contains('/') && kanguro_image::fsutil::resolve_in_root(rootfs, Path::new(exe)).is_ok();
+        if is_file || m.contains("does not have the correct permission") {
             return format!("exec: \"{exe}\": permission denied: the file is not executable");
         }
         return format!("exec: \"{exe}\": executable file not found in $PATH: the image does not contain that program");
