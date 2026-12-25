@@ -31,9 +31,10 @@ MariaDB included.
 |---|---|---|
 | ✅ | Moving the node | The Panel, its database and 4 servers. In a first attempt Wings took longer than the limit to answer, and everything went back to Docker by itself, as it should |
 | ✅ | Vanilla Minecraft 1.21.8, Node.js, Python | Start, stop, console, statistics, and answering on their ports |
-| ✅ | Restart, `kill`, limits changed while running, backup, restore, scheduled tasks | From the Panel |
+| ✅ | Restart, `kill`, limits changed while running, backup, restore, scheduled tasks, reinstallation | From the Panel |
 | ✅ | Power cut with servers on | The Panel and the database came back by themselves; Wings started again exactly the servers that were on. Docker started nothing |
-@@MORE@@
+| ✅ | Going back to Docker | `kanguro switch rollback --with-data`: the Panel with the data created meanwhile, Wings and the servers, running on Docker again |
+| ⚠️ | Fabric with Geyser | Fabric starts. Geyser needs a Microsoft service that the test network blocks, so Bedrock over UDP was **not** seen working. UDP ports are tested with other programs |
 
 **With a minimal Panel** that makes it repeatable (`tests/wings/run.py`, 36 checks): installer containers and their output, attached
 console, 20,000 lines at once without stopping the game, restarting Kanguro and Wings with servers on, out of memory
@@ -110,3 +111,9 @@ health checks, replicas, secrets, configs, `watch`, `config`. Not supported: `de
 | ✅ | Ubuntu 24.04, ARM64 | All the end-to-end suites, and moving the Docker of the machine and back, on GitHub's runners |
 | ⚠️ | Windows | `kanguro.exe` compiles and passes its tests on a real Windows machine in continuous integration, with a simulated WSL. The Linux side was tested in a container. **Nobody has started a container from Windows yet** |
 | ❓ | macOS | experimental, compiles, **nobody has run it** |
+
+## Installing
+
+`tests/vm/installer.sh`, in a virtual machine with Docker: an altered download is refused, install through a pipe,
+uninstall keeping the data, `.deb` install, upgrade without stopping containers, removal without leftovers, Docker untouched.
+The `.rpm` is built and inspected, and was not installed anywhere.

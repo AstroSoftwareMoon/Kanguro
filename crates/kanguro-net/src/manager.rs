@@ -269,8 +269,10 @@ impl NetManager {
     }
     fn delete_bridge(&self, n: &Network) -> Result<()> {
         // A bridge that existed before us (taken over from Docker) is not ours to delete.
-        if fs::remove_file(self.owned_marker(n)).is_ok() {
-            Netlink::new()?.delete(&n.bridge_name())?;
+        // One with our own kind of name is ours even if the record was lost.
+        let name = n.bridge_name();
+        if fs::remove_file(self.owned_marker(n)).is_ok() || name == "kanguro0" || name.starts_with("kg-") {
+            Netlink::new()?.delete(&name)?;
         }
         Ok(())
     }
