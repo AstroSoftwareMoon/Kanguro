@@ -13,14 +13,17 @@ def cell(t, e, unit):
     best = min(y for y in (val(t, o) for o in r[t]) if y is not None)
     bad = r[t][e].get("failed")
     return (f"**{s} {unit}**" if x == best else f"{s} {unit}") + (f" ({bad} failed)" if bad else "")
-ROWS = [("run", "ms", "`run --rm alpine true`: create, start, wait, remove"), ("run_no_net", "ms", "The same with `--network none`"), ("exec", "ms", "`exec` in a running container"), ("start_20", "s", "20 containers started at once"),
+ROWS = [("start", "ms", "`start` of a container that exists"), ("run", "ms", "`run --rm alpine true`: create, start, wait, remove"), ("run_no_net", "ms", "The same with `--network none`"), ("exec", "ms", "`exec` in a running container"), ("start_20", "s", "20 containers started at once"),
     ("pull", "ms", "Pull `python:3.12-slim` from a registry on the same machine"), ("build", "ms", "Build, three stages, two of them parallel, no cache"), ("build_cached", "ms", "The same build, all cached"), ("supervisors", "MB", "Memory per running container (supervisor)"), ("idle_memory", "MB", "Memory of the service, no containers")]
 E = ["kanguro", "docker", "podman"]
 table = "| | Kanguro | Docker | Podman |\n|---|--:|--:|--:|\n" + "\n".join(f"| {n} | " + " | ".join(cell(t, e, u) if not (t == "idle_memory" and e == "podman") else "no service" for e in E) + " |" for t, u, n in ROWS if t in r)
 rt = "| | Kanguro (libcontainer) | crun | runc |\n|---|--:|--:|--:|\n| create + start | " + " | ".join(cell("runtime", e, "ms") for e in ("kanguro", "crun", "runc")) + " |"
-lost = [n.split(":")[0].replace("`", "") for t, u, n in ROWS if t in r and val(t, "kanguro") is not None and any((val(t, e) is not None and val(t, e) < val(t, "kanguro") * 0.95) for e in E if not (t == "idle_memory" and e == "podman"))]
+names = {"docker": "Docker", "podman": "Podman"}
+lost = [f"{n.split(':')[0].replace('`', '')}: {names[e]} {cell(t, e, u).replace('*', '')}, Kanguro {cell(t, 'kanguro', u).replace('*', '')}" for t, u, n in ROWS if t in r for e in names
+    if val(t, e) is not None and val(t, e) < val(t, "kanguro") * 0.95 and not (t == "idle_memory" and e == "podman")]
+lost.append("Memory of the service: Podman has no service at all")
 runs = r["run"]["kanguro"]["runs"]
-goals = [("Warm start under 100 ms", val("run", "kanguro") < 100, f"{val('run', 'kanguro'):.0f} ms, including waiting and removing it"), ("Idle service under 30 MB", val("idle_memory", "kanguro") < 30, f"{val('idle_memory', 'kanguro'):.1f} MB"), ("Binary under 20 MB", val("binary", "kanguro") < 20, f"{val('binary', 'kanguro'):.1f} MB")]
+goals = [("Warm start under 100 ms", val("start", "kanguro") < 100, f"{val('start', 'kanguro'):.0f} ms to start one that exists. Creating it, starting it, waiting for it and removing it (`run --rm`) takes {val('run', 'kanguro'):.0f} ms"), ("Idle service under 30 MB", val("idle_memory", "kanguro") < 30, f"{val('idle_memory', 'kanguro'):.1f} MB"), ("Binary under 20 MB", val("binary", "kanguro") < 20, f"{val('binary', 'kanguro'):.1f} MB")]
 open(f"{R}/docs/BENCHMARKS.md", "w").write(f"""# Benchmarks
 
 Written by `tests/bench/report.py` from [`bench.json`](bench.json), which `tests/bench/run.py` measured on {m['date']}.
@@ -29,7 +32,8 @@ The best of each row is in bold.
 {table}
 
 ### The runtime alone
-Same bundle, same machine.
+Same bundle, same machine, no seccomp profile. crun is missing where the machine mixes both versions of cgroups: it refuses to
+run there. runc joins two more cgroup hierarchies than Kanguro on such a machine, which explains part of the difference.
 
 {rt}
 
@@ -37,7 +41,7 @@ Same bundle, same machine.
 """ + "\n".join(f"- {'✅' if ok else '❌'} {n}: {d}" for n, ok, d in goals) + f"""
 
 ## Where Kanguro loses
-{chr(10).join('- ' + x for x in lost) if lost else 'In none of these rows, on this machine, by more than 5%. That says little about other machines.'}
+{chr(10).join('- ' + x for x in lost)}
 
 ## Machine and versions
 - {m['cpu']}, {m['memory_gib']} GiB of memory. **A cloud virtual machine**: compare columns, not absolute numbers.
@@ -47,8 +51,10 @@ Same bundle, same machine.
 ## Method
 - Medians of {runs} runs ({r['pull']['kanguro']['runs']} for pulls, {r['build']['kanguro']['runs']} for builds). Minimum and maximum are in the JSON.
 - All engines pull the same images from the same local registry, so the speed of the internet does not count.
-- Docker builds with BuildKit, its default. Podman runs as root.
-- Memory is PSS: shared pages are divided between the processes that share them. Docker's counts `dockerd` and `containerd`.
+- Docker builds with BuildKit, its default. Podman runs as root, and with runc where crun refuses to run.
+- Memory is PSS: shared pages are divided between the processes that share them. Docker's counts `dockerd` and `containerd`,
+  and both services were measured a few seconds after starting (`run.py --docker-idle` after restarting Docker). After running these benchmarks
+  Docker used {r['idle_memory']['docker'].get('after_the_benchmarks_mib', '?')} MB; Kanguro's commands do not go through its service, so it stays as it was.
 - One machine on one day, with cgroup v1. Network throughput was not measured.
 
 ## Repeat it

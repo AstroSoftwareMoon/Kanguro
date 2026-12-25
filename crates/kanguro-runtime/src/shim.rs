@@ -908,8 +908,19 @@ impl Shim {
             t.abort();
         }
         drop(e);
-        if !c.host_config.net_is_shared() {
-            if let Err(e) = self.eng.nets.detach_all(&self.id) {
+        // The kernel takes its time to remove interfaces and cgroups: do both at once.
+        let own_net = !c.host_config.net_is_shared();
+        let (nets, id) = (self.eng.nets.clone(), self.id.clone());
+        let net = own_net.then(|| std::thread::spawn(move || nets.detach_all(&id)));
+        let _ = cgroup::destroy(&self.eng.cgroup_of(c));
+        let merged = self.dir.join("merged");
+        if kanguro_image::overlay::is_mounted(&merged)
+            && let Err(e) = kanguro_image::overlay::unmount(&merged)
+        {
+            eprintln!("{e}");
+        }
+        if let Some(t) = net {
+            if let Ok(Err(e)) = t.join() {
                 eprintln!("network cleanup: {e}");
             }
             self.drop_netns();
@@ -918,15 +929,8 @@ impl Shim {
             let id = self.eng.find(o).map(|x| x.id).unwrap_or_else(|_| o.to_string());
             self.release_netns(&id);
         }
-        let _ = cgroup::destroy(&self.eng.cgroup_of(c));
         let _ = fs::remove_dir_all(self.eng.paths.oci_root().join(&self.id));
         let _ = fs::remove_dir_all(self.eng.paths.bundle(&self.id));
-        let merged = self.dir.join("merged");
-        if kanguro_image::overlay::is_mounted(&merged)
-            && let Err(e) = kanguro_image::overlay::unmount(&merged)
-        {
-            eprintln!("{e}");
-        }
         let _ = fs::remove_dir_all(self.dir.join("work"));
     }
 

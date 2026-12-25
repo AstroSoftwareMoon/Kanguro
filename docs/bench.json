@@ -1,0 +1,216 @@
+{
+ "machine": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads",
+  "memory_gib": 15.7,
+  "kernel": "6.18.44-fc-v5705",
+  "system": "Ubuntu 24.04.5 LTS",
+  "cgroups": "v1/hybrid",
+  "filesystem": "ext4",
+  "date": "2026-12-25"
+ },
+ "versions": {
+  "kanguro": "kanguro 0.1.0",
+  "docker": "29.10.2",
+  "podman": "podman version 4.9.3 with runc",
+  "crun": "crun version 1.14.1",
+  "runc": "runc version 1.5.3"
+ },
+ "results": {
+  "pull": {
+   "kanguro": {
+    "median_ms": 567.6,
+    "min_ms": 528.9,
+    "max_ms": 686.8,
+    "runs": 5
+   },
+   "docker": {
+    "median_ms": 1315.9,
+    "min_ms": 1218.1,
+    "max_ms": 1415.5,
+    "runs": 5
+   },
+   "podman": {
+    "median_ms": 1522.5,
+    "min_ms": 1401.0,
+    "max_ms": 1625.7,
+    "runs": 5
+   }
+  },
+  "run": {
+   "kanguro": {
+    "median_ms": 101.4,
+    "min_ms": 82.8,
+    "max_ms": 109.2,
+    "runs": 20
+   },
+   "docker": {
+    "median_ms": 308.8,
+    "min_ms": 283.5,
+    "max_ms": 358.7,
+    "runs": 20
+   },
+   "podman": {
+    "median_ms": 528.4,
+    "min_ms": 503.8,
+    "max_ms": 561.2,
+    "runs": 20
+   }
+  },
+  "start": {
+   "kanguro": {
+    "median_ms": 65.7,
+    "min_ms": 53.6,
+    "max_ms": 78.3,
+    "runs": 20
+   },
+   "docker": {
+    "median_ms": 151.8,
+    "min_ms": 136.4,
+    "max_ms": 169.1,
+    "runs": 20
+   },
+   "podman": {
+    "median_ms": 190.3,
+    "min_ms": 163.2,
+    "max_ms": 220.5,
+    "runs": 20
+   }
+  },
+  "run_no_net": {
+   "kanguro": {
+    "median_ms": 67.6,
+    "min_ms": 57.9,
+    "max_ms": 84.8,
+    "runs": 20
+   },
+   "docker": {
+    "median_ms": 219.2,
+    "min_ms": 192.9,
+    "max_ms": 232.7,
+    "runs": 20
+   },
+   "podman": {
+    "median_ms": 304.3,
+    "min_ms": 284.9,
+    "max_ms": 318.8,
+    "runs": 20
+   }
+  },
+  "exec": {
+   "kanguro": {
+    "median_ms": 20.2,
+    "min_ms": 18.5,
+    "max_ms": 42.3,
+    "runs": 20
+   },
+   "docker": {
+    "median_ms": 99.1,
+    "min_ms": 88.2,
+    "max_ms": 113.5,
+    "runs": 20
+   },
+   "podman": {
+    "median_ms": 182.2,
+    "min_ms": 133.6,
+    "max_ms": 211.8,
+    "runs": 20
+   }
+  },
+  "start_20": {
+   "kanguro": {
+    "seconds": 0.26,
+    "failed": 0
+   },
+   "docker": {
+    "seconds": 0.97,
+    "failed": 0
+   },
+   "podman": {
+    "seconds": 2.16,
+    "failed": 0
+   }
+  },
+  "supervisors": {
+   "kanguro": {
+    "mib_per_container": 1.75
+   },
+   "docker": {
+    "mib_per_container": 4.46
+   },
+   "podman": {
+    "mib_per_container": 0.42
+   }
+  },
+  "build": {
+   "kanguro": {
+    "median_ms": 895.2,
+    "min_ms": 870.7,
+    "max_ms": 974.0,
+    "runs": 3
+   },
+   "docker": {
+    "median_ms": 1790.2,
+    "min_ms": 1692.5,
+    "max_ms": 1857.6,
+    "runs": 3
+   },
+   "podman": {
+    "median_ms": 3948.7,
+    "min_ms": 3895.3,
+    "max_ms": 3951.1,
+    "runs": 3
+   }
+  },
+  "build_cached": {
+   "kanguro": {
+    "median_ms": 13.8,
+    "min_ms": 11.2,
+    "max_ms": 15.1,
+    "runs": 5
+   },
+   "docker": {
+    "median_ms": 369.0,
+    "min_ms": 362.5,
+    "max_ms": 389.8,
+    "runs": 5
+   },
+   "podman": {
+    "median_ms": 617.7,
+    "min_ms": 594.7,
+    "max_ms": 661.7,
+    "runs": 5
+   }
+  },
+  "idle_memory": {
+   "kanguro": {
+    "mib": 10.4
+   },
+   "docker": {
+    "mib": 146.1,
+    "after_the_benchmarks_mib": 291.5
+   },
+   "podman": {
+    "mib": 0.0
+   }
+  },
+  "binary": {
+   "kanguro": {
+    "mib": 14.4
+   }
+  },
+  "runtime": {
+   "kanguro": {
+    "median_ms": 11.5,
+    "min_ms": 10.2,
+    "max_ms": 32.1,
+    "runs": 20
+   },
+   "runc": {
+    "median_ms": 41.5,
+    "min_ms": 36.6,
+    "max_ms": 47.9,
+    "runs": 20
+   }
+  }
+ }
+}

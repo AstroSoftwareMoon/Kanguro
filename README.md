@@ -95,6 +95,15 @@ Compose, the API and anything moved from Docker keep Docker's behaviour. [Why](d
 | Years in production, audits, community | none yet | many | many |
 
 <!-- bench -->
+| Same machine, same images | Kanguro | Docker | Podman |
+|---|--:|--:|--:|
+| Run a container and remove it | **101 ms** | 309 ms | 528 ms |
+| `exec` in a running one | **20 ms** | 99 ms | 182 ms |
+| Pull `python:3.12-slim`, local registry | **568 ms** | 1316 ms | 1522 ms |
+| Build with three stages, no cache | **895 ms** | 1790 ms | 3949 ms |
+| Memory of the service at rest | 10 MB | 146 MB | no service |
+
+Medians on one virtual machine. Method, versions and the rest, including what Kanguro loses: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 <!-- /bench -->
 
 ## What it does not do
